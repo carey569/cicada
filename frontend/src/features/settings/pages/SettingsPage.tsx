@@ -1,0 +1,42 @@
+import { usePendingUploadCount } from '../../../shared/lib/usePendingUploadCount';
+import { Button } from '../../../shared/ui/Button';
+import { PageHeader } from '../../../shared/ui/PageHeader';
+import { useLogout } from '../../auth';
+import { AppVersion } from '../components/AppVersion';
+import { ExportButton } from '../components/ExportButton';
+import { PushSettings } from '../components/PushSettings';
+import { ThemeSwitch } from '../components/ThemeSwitch';
+import { UsageSummary } from '../components/UsageSummary';
+
+/** 我：推送开关与测试推送、本月用量、外观、数据导出、版本、退出登录。 */
+export function SettingsPage() {
+  const pendingCount = usePendingUploadCount();
+  const logout = useLogout();
+
+  return (
+    <>
+      <PageHeader title="我" />
+      <div className="flex flex-col gap-6 px-4 py-4">
+        <section aria-labelledby="push-heading" className="flex flex-col gap-2">
+          <h2 id="push-heading" className="text-sm font-semibold text-muted">
+            推送通知
+          </h2>
+          <PushSettings />
+        </section>
+        <UsageSummary />
+        <ThemeSwitch />
+        <section aria-labelledby="data-heading" className="flex flex-col gap-2">
+          <h2 id="data-heading" className="text-sm font-semibold text-muted">
+            数据
+          </h2>
+          <p>本机待上传 {pendingCount} 条</p>
+          <ExportButton />
+        </section>
+        <AppVersion />
+        <Button variant="danger" size="lg" onClick={logout.logout} disabled={logout.isPending}>
+          退出登录
+        </Button>
+      </div>
+    </>
+  );
+}

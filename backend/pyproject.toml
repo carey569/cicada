@@ -1,0 +1,130 @@
+[project]
+name = "cicada"
+version = "0.1.0"
+description = "agent 驱动的个人第二大脑（后端）"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14",
+    "argon2-cffi>=23.1",
+    "asyncpg>=0.30",
+    "croniter>=5.0",
+    "cryptography>=44",
+    "fastapi>=0.115",
+    "filetype>=1.2",
+    "httpx>=0.28",
+    "jieba>=0.42",
+    "markdown>=3.7",
+    "openai>=1.60",
+    "pgvector>=0.3.6",
+    "pillow>=11",
+    "pillow-heif>=0.21",
+    "py-vapid>=1.9",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pyjwt>=2.10",
+    "pypdf>=5.1",
+    "pypdfium2>=4.30",
+    "python-dateutil>=2.9",
+    "python-docx>=1.1",
+    "python-multipart>=0.0.20",
+    "pywebpush>=2.0",
+    "pyyaml>=6.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "trafilatura>=2.0",
+    "typer>=0.15",
+    "tzdata>=2024.2",
+    "uvicorn[standard]>=0.32",
+]
+
+[project.scripts]
+cicada = "cicada.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "asgi-lifespan>=2.1",
+    "import-linter>=2.1",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "respx>=0.22",
+    "ruff>=0.8",
+    "types-python-dateutil>=2.9.0.20261122",
+    "types-pyyaml>=6.0.12.20261206",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+filterwarnings = [
+  "ignore::SyntaxWarning:jieba.*",
+  # 导入 trafilatura 时 urllib3 提示缺少可选依赖，无害
+  "ignore::urllib3.exceptions.DependencyWarning",
+]
+
+[tool.importlinter]
+root_package = "cicada"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "领域内分层：adapters → app → domain"
+type = "layers"
+layers = ["adapters", "app", "domain"]
+containers = [  # 每新增一个领域，在这里加一项
+  "cicada.records",
+  "cicada.assistant",
+  "cicada.reminders",
+  "cicada.notifications",
+  "cicada.identity",
+]
+
+[[tool.importlinter.contracts]]
+name = "domain 和 app 不依赖框架与基础设施"
+type = "forbidden"
+source_modules = [
+  "cicada.records.domain", "cicada.records.app",
+  "cicada.assistant.domain", "cicada.assistant.app",
+  "cicada.reminders.domain", "cicada.reminders.app",
+  "cicada.notifications.domain", "cicada.notifications.app",
+  "cicada.identity.domain", "cicada.identity.app",
+]
+forbidden_modules = [
+  "fastapi", "starlette", "sqlalchemy", "asyncpg", "pydantic",
+  "openai", "httpx", "dateutil", "cicada.platform",
+]
+
+# 领域之间：domain 和 app 不 import 其它领域（适配器可以调用其它领域的用例）
+[[tool.importlinter.contracts]]
+name = "records 不依赖其它领域"
+type = "forbidden"
+source_modules = ["cicada.records.domain", "cicada.records.app"]
+forbidden_modules = ["cicada.assistant", "cicada.reminders", "cicada.notifications", "cicada.identity"]
+
+[[tool.importlinter.contracts]]
+name = "assistant 不依赖其它领域"
+type = "forbidden"
+source_modules = ["cicada.assistant.domain", "cicada.assistant.app"]
+forbidden_modules = ["cicada.records", "cicada.reminders", "cicada.notifications", "cicada.identity"]
+
+[[tool.importlinter.contracts]]
+name = "reminders 不依赖其它领域"
+type = "forbidden"
+source_modules = ["cicada.reminders.domain", "cicada.reminders.app"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.notifications", "cicada.identity"]
+
+[[tool.importlinter.contracts]]
+name = "notifications 不依赖其它领域"
+type = "forbidden"
+source_modules = ["cicada.notifications.domain", "cicada.notifications.app"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.identity"]
+
+[[tool.importlinter.contracts]]
+name = "identity 不依赖其它领域"
+type = "forbidden"
+source_modules = ["cicada.identity.domain", "cicada.identity.app"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.notifications"]

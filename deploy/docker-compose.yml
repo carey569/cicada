@@ -1,0 +1,165 @@
+# deploy/docker-compose.yml —— 生产编排
+# 所有 docker compose 命令都在 deploy/ 目录下执行，Compose 会自动读取同目录的 .env 做变量替换。
+# 部署步骤见 docs/guides/2026-12-07-deployment-guide.md。
+name: cicada
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend: &backend
+  image: cicada-backend:${CICADA_VERSION:-latest}
+  build:
+    context: ../backend
+    args:
+      DOCKERHUB_PREFIX: ${DOCKERHUB_PREFIX:-}
+      PYPI_INDEX_URL: ${PYPI_INDEX_URL:-}
+      APT_MIRROR: ${APT_MIRROR:-}
+  environment: &backend-env
+    CICADA_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    CICADA_DATA_DIR: /data
+    CICADA_PUBLIC_ORIGIN: https://${CICADA_DOMAIN}
+    CICADA_LOG_LEVEL: ${CICADA_LOG_LEVEL:-INFO}
+    # 模型配置文件，相对容器内的 /app；试运行可用镜像里自带的 config/models.fake.yaml（不需要密钥）
+    CICADA_MODELS_CONFIG: ${CICADA_MODELS_CONFIG:-config/models.yaml}
+    CICADA_JWT_SECRET: ${CICADA_JWT_SECRET:-}
+    CICADA_VAPID_SUBJECT: ${CICADA_VAPID_SUBJECT}
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+    SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY}
+    VOLC_ASR_API_KEY: ${VOLC_ASR_API_KEY:-}
+    VOLC_ASR_APP_ID: ${VOLC_ASR_APP_ID:-}
+    VOLC_ASR_ACCESS_TOKEN: ${VOLC_ASR_ACCESS_TOKEN:-}
+  volumes:
+    # 整个数据目录挂成一个卷：files/ 和 tmp/ 必须在同一个挂载点里，rename 才是原子的（平台层文档 §9）
+    - ${CICADA_DATA_ROOT:-/srv/cicada}/data:/data
+    - ../backend/config/models.yaml:/app/config/models.yaml:ro
+  # 数据卷之外的目录只读（鉴权与安全文档 8.2 节）；/tmp 用内存盘
+  read_only: true
+  tmpfs:
+    - /tmp:size=256m
+  security_opt:
+    - no-new-privileges:true
+  networks: [backend]
+  logging: *logging
+
+services:
+  db:
+    image: ${DOCKERHUB_PREFIX:-}pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - max_connections=50
+    # pgvector 并行建 HNSW 索引用共享内存，Docker 默认 64MB 不够
+    shm_size: 512mb
+    volumes:
+      - ${CICADA_DATA_ROOT:-/srv/cicada}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+    logging: *logging
+    mem_limit: 1536m
+
+  # 一次性容器：每次 up 都执行 cicada migrate（alembic upgrade head，幂等），跑完退出
+  migrate:
+    <<: *backend
+    command: ["cicada", "migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["cicada", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *backend-env
+      # uvicorn 只信任 Caddy 发来的 X-Forwarded-For（鉴权与安全文档 5.5 节）
+      FORWARDED_ALLOW_IPS: 172.30.0.10
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # 请求 http://127.0.0.1:8000/api/v1/health/ready（平台层文档 §11）
+      test: ["CMD", "cicada", "healthcheck", "--api", "http://127.0.0.1:8000"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 15s
+    networks: [edge, backend]
+    mem_limit: 1g
+
+  worker:
+    <<: *backend
+    command: ["cicada", "worker"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # 检查 pg_stat_activity 里有没有 cicada-worker-listen 连接
+      test: ["CMD", "cicada", "healthcheck", "--worker"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # 给正在执行的任务留时间收尾（平台层文档的优雅退出）
+    stop_grace_period: 60s
+    mem_limit: 1536m
+
+  caddy:
+    image: cicada-web:${CICADA_VERSION:-latest}
+    build:
+      context: ../frontend
+      args:
+        DOCKERHUB_PREFIX: ${DOCKERHUB_PREFIX:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        APP_VERSION: ${CICADA_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      CICADA_DOMAIN: ${CICADA_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CICADA_DATA_ROOT:-/srv/cicada}/caddy/data:/data
+      - ${CICADA_DATA_ROOT:-/srv/cicada}/caddy/config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+    logging: *logging
+    mem_limit: 256m
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          # 动态分配只用后半段，Caddy 的固定地址 .10 不会被别的容器先占用
+          ip_range: 172.30.0.128/25
+  backend: {}

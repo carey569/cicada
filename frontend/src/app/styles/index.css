@@ -1,0 +1,119 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme inline {
+  --color-bg: var(--cc-bg);
+  --color-surface: var(--cc-surface);
+  --color-surface-2: var(--cc-surface-2);
+  --color-fg: var(--cc-fg);
+  --color-muted: var(--cc-muted);
+  --color-border: var(--cc-border);
+  --color-primary: var(--cc-primary);
+  --color-on-primary: var(--cc-on-primary);
+  --color-primary-soft: var(--cc-primary-soft);
+  --color-danger: var(--cc-danger);
+  --color-danger-soft: var(--cc-danger-soft);
+  --color-warning: var(--cc-warning);
+  --color-warning-soft: var(--cc-warning-soft);
+  --color-mark: var(--cc-mark);
+  --color-overlay: var(--cc-overlay);
+  --radius-sm: var(--cc-radius-sm);
+  --radius-md: var(--cc-radius);
+  --radius-lg: var(--cc-radius-lg);
+  --spacing-touch: var(--cc-touch);
+  --spacing-header: var(--cc-header-height);
+  --spacing-tabbar: var(--cc-tabbar-height);
+  --container-content: var(--cc-content-max);
+}
+
+html,
+body {
+  background-color: var(--cc-bg);
+  color: var(--cc-fg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family:
+    system-ui,
+    -apple-system,
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    sans-serif;
+  line-height: 1.5;
+}
+
+/* 输入框字号不小于 16px，避免 iOS 聚焦时自动放大页面 */
+input,
+textarea,
+select {
+  font-size: max(16px, 1em);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cc-primary);
+  outline-offset: 2px;
+}
+
+/* 回答里的 Markdown：只给常用元素最基本的排版 */
+.markdown-body > * + * {
+  margin-top: 0.6em;
+}
+.markdown-body ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.markdown-body ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.markdown-body a {
+  color: var(--cc-primary);
+  text-decoration: underline;
+}
+.markdown-body code {
+  background: var(--cc-surface-2);
+  border-radius: 4px;
+  padding: 0 0.25em;
+  font-size: 0.9em;
+}
+.markdown-body pre {
+  background: var(--cc-surface-2);
+  border-radius: var(--cc-radius-sm);
+  padding: 0.75em;
+  overflow-x: auto;
+}
+.markdown-body pre code {
+  background: none;
+  padding: 0;
+}
+.markdown-body table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--cc-border);
+  padding: 0.25em 0.5em;
+}
+.markdown-body blockquote {
+  border-left: 3px solid var(--cc-border);
+  padding-left: 0.75em;
+  color: var(--cc-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

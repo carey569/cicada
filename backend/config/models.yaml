@@ -1,0 +1,91 @@
+# 模型配置（生产默认）。格式见 docs/design/2026-12-07-model-layer-detailed-design.md §3。
+# 路径由环境变量 CICADA_MODELS_CONFIG 指定，默认 config/models.yaml（相对工作目录）。
+# ${VAR} 会替换成环境变量的值；被角色引用的 provider 缺密钥时启动失败。改配置后需要重启进程。
+# 业务代码只认角色（agent、fast、vision、reflect、embedding、asr），换模型只改这里。
+
+providers:
+  deepseek:
+    api: openai-completions
+    base_url: https://api.deepseek.com
+    api_key: ${DEEPSEEK_API_KEY}
+    thinking_style: deepseek        # 用 extra_body.thinking + reasoning_effort 控制思考
+    reasoning_passback: true        # 历史助手消息的 reasoning_content 原样回传
+    timeout_s: 120                  # 两次读之间的最长等待（流式时就是增量之间的间隔）
+    max_concurrency: 8
+    models:
+      deepseek-flash:
+        capabilities: { chat: true, tools: true, vision: true, thinking: true, json_mode: true }
+        context_tokens: 1000000
+        max_output_tokens: 384000
+        pricing: deepseek-flash
+      deepseek-v4-pro:              # 备选，角色默认不用
+        capabilities: { chat: true, tools: true, thinking: true, json_mode: true }
+        context_tokens: 1000000
+        max_output_tokens: 384000
+        pricing: deepseek-v4-pro
+
+  siliconflow:
+    api: openai-completions
+    base_url: https://api.siliconflow.cn/v1
+    api_key: ${SILICONFLOW_API_KEY}
+    max_concurrency: 4
+    models:
+      Qwen/Qwen3-Embedding-8B:
+        capabilities: { embedding: true }
+        embedding:
+          allowed_dimensions: [64, 128, 256, 512, 768, 1024, 1536, 2048, 2560, 4096]
+          max_input_tokens: 32768
+          batch_size: 16
+        pricing: qwen3-embedding-8b
+
+  volcengine-asr:
+    api: volcengine-asr
+    base_url: https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash
+    resource_id: volc.bigasr.auc_turbo
+    # 新版控制台只设置 VOLC_ASR_API_KEY；旧版控制台改为设置 VOLC_ASR_APP_ID 和 VOLC_ASR_ACCESS_TOKEN。
+    # 两种只能设置一种，没设置的环境变量对应的项视为不填。
+    api_key: ${VOLC_ASR_API_KEY}
+    app_key: ${VOLC_ASR_APP_ID}
+    access_key: ${VOLC_ASR_ACCESS_TOKEN}
+    timeout_s: 300
+    max_concurrency: 2
+    models:
+      bigmodel:
+        capabilities: { asr: true }
+        asr: { formats: [ogg_opus, wav, mp3], max_seconds: 7200, max_bytes: 104857600 }
+        pricing: volc-asr-flash
+
+roles:
+  agent:     { provider: deepseek, model: deepseek-flash, thinking: true,  effort: high, max_output_tokens: 8192 }
+  fast:      { provider: deepseek, model: deepseek-flash, thinking: false, max_output_tokens: 4096 }
+  vision:    { provider: deepseek, model: deepseek-flash, thinking: false, max_output_tokens: 4096 }
+  reflect:   { provider: deepseek, model: deepseek-flash, thinking: true,  effort: max,  max_output_tokens: 16384, timeout_s: 300 }
+  embedding: { provider: siliconflow, model: Qwen/Qwen3-Embedding-8B, dimensions: 1024,
+               query_instruction: "Given a question, retrieve the user's notes that answer it" }
+  asr:       { provider: volcengine-asr, model: bigmodel, enable_itn: true, enable_punc: true }
+
+pricing:
+  currency: CNY
+  timezone: Asia/Shanghai           # 高峰判定固定按北京时间，与 user.timezone 无关
+  holidays: []                      # 法定节假日不算高峰，日期需要手工维护，格式 2027-01-01
+  peak_schedules:
+    deepseek:
+      - { days: [mon, tue, wed, thu, fri], start: "09:00", end: "12:00" }
+      - { days: [mon, tue, wed, thu, fri], start: "14:00", end: "18:00" }
+  tables:                           # 单价：元；token 类按每百万 token
+    deepseek-flash:
+      unit: per_million_tokens
+      schedule: deepseek
+      off_peak: { input_cache_hit: 0.02, input_cache_miss: 1,   output: 4 }
+      peak:     { input_cache_hit: 0.04, input_cache_miss: 2,   output: 8 }
+    deepseek-v4-pro:
+      unit: per_million_tokens
+      schedule: deepseek
+      off_peak: { input_cache_hit: 0.15, input_cache_miss: 4.5, output: 13.5 }
+      peak:     { input_cache_hit: 0.30, input_cache_miss: 9,   output: 27 }
+    qwen3-embedding-8b:
+      unit: per_million_tokens
+      flat: { input: 0.29 }         # 约 0.04 美元，开通时按硅基流动价目页核对
+    volc-asr-flash:
+      unit: per_audio_hour
+      flat: { audio_hour: 4.5 }     # 按量价，开通时按火山引擎控制台核对

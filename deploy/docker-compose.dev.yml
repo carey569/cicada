@@ -1,0 +1,25 @@
+# deploy/docker-compose.dev.yml —— 本地开发只起数据库
+#   docker compose -f deploy/docker-compose.dev.yml up -d
+# 本机 5432 已被占用时换一个端口，后端的 CICADA_DATABASE_URL 跟着改：
+#   CICADA_DEV_DB_PORT=55433 docker compose -f deploy/docker-compose.dev.yml up -d
+# 拉不动 Docker Hub 时加镜像前缀：DOCKERHUB_PREFIX=docker.m.daocloud.io/
+name: cicada-dev
+services:
+  db:
+    image: ${DOCKERHUB_PREFIX:-}pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: cicada
+      POSTGRES_USER: cicada
+      POSTGRES_PASSWORD: cicada
+    ports:
+      - "127.0.0.1:${CICADA_DEV_DB_PORT:-5432}:5432"
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cicada -d cicada"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+volumes:
+  pgdata-dev: {}

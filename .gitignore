@@ -266,3 +266,11 @@ yarn-debug.log*
 yarn-error.log*
 # 上面 Python 模板里的 lib/ 会误伤前端的 src/shared/lib/，这里重新纳入
 !frontend/**/lib/
+
+# ---- 端到端测试（Playwright）----
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# ---- 后端本地数据 ----
+backend/data/

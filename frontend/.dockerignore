@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+scaffold-tmp/
+.env
+.env.*
+Dockerfile
+.dockerignore
+test-results/
+playwright-report/
+blob-report/
+dist-ssr/

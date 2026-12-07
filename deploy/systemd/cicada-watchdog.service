@@ -1,0 +1,15 @@
+# /etc/systemd/system/cicada-watchdog.service —— 容器看门狗：unhealthy 时重启并告警
+[Unit]
+Description=Cicada container watchdog
+After=docker.service
+Requires=docker.service
+
+[Service]
+User=deploy
+WorkingDirectory=/opt/cicada/deploy
+ExecStart=/opt/cicada/deploy/scripts/watchdog.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

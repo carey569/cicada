@@ -1,0 +1,14 @@
+# /etc/systemd/system/cicada-backup.service —— 每日备份（由 cicada-backup.timer 触发）
+# 安装见 docs/guides/2026-12-07-deployment-guide.md「备份」一节；路径和账号按实际情况改
+[Unit]
+Description=Cicada daily backup
+After=docker.service network-online.target
+Wants=network-online.target
+OnFailure=cicada-alert@%n.service
+
+[Service]
+Type=oneshot
+# 运维账号需要在 docker 组里
+User=deploy
+WorkingDirectory=/opt/cicada/deploy
+ExecStart=/opt/cicada/deploy/scripts/backup.sh

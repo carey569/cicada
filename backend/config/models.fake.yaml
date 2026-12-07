@@ -1,0 +1,52 @@
+# 全部角色用 fake provider：本地开发和端到端测试用，不需要任何密钥、不联网。
+# 用法：CICADA_MODELS_CONFIG=config/models.fake.yaml
+# fake 的行为见 src/cicada/platform/llm/fake.py（确定性的模拟回答、工具调用剧本、哈希向量、模拟转写）。
+# 价格表照抄 deepseek-flash，让「我」页面的用量统计有数可看（不会真的花钱）。
+
+providers:
+  fake:
+    api: fake
+    max_concurrency: 8
+    models:
+      fake-chat:
+        capabilities: { chat: true, tools: true, vision: true, thinking: true, json_mode: true }
+        context_tokens: 1000000
+        max_output_tokens: 384000
+        pricing: fake-chat
+      fake-embedding:
+        capabilities: { embedding: true }
+        embedding: { allowed_dimensions: [1024], batch_size: 16 }
+        pricing: fake-embedding
+      fake-asr:
+        capabilities: { asr: true }
+        asr: { formats: [ogg_opus, wav, mp3], max_seconds: 7200, max_bytes: 104857600 }
+        pricing: fake-asr
+
+roles:
+  agent:     { provider: fake, model: fake-chat, thinking: true,  effort: high, max_output_tokens: 8192 }
+  fast:      { provider: fake, model: fake-chat, thinking: false, max_output_tokens: 4096 }
+  vision:    { provider: fake, model: fake-chat, thinking: false, max_output_tokens: 4096 }
+  reflect:   { provider: fake, model: fake-chat, thinking: true,  effort: max,  max_output_tokens: 16384 }
+  embedding: { provider: fake, model: fake-embedding, dimensions: 1024,
+               query_instruction: "Given a question, retrieve the user's notes that answer it" }
+  asr:       { provider: fake, model: fake-asr }
+
+pricing:
+  currency: CNY
+  timezone: Asia/Shanghai
+  peak_schedules:
+    deepseek:
+      - { days: [mon, tue, wed, thu, fri], start: "09:00", end: "12:00" }
+      - { days: [mon, tue, wed, thu, fri], start: "14:00", end: "18:00" }
+  tables:
+    fake-chat:
+      unit: per_million_tokens
+      schedule: deepseek
+      off_peak: { input_cache_hit: 0.02, input_cache_miss: 1, output: 4 }
+      peak:     { input_cache_hit: 0.04, input_cache_miss: 2, output: 8 }
+    fake-embedding:
+      unit: per_million_tokens
+      flat: { input: 0.29 }
+    fake-asr:
+      unit: per_audio_hour
+      flat: { audio_hour: 4.5 }

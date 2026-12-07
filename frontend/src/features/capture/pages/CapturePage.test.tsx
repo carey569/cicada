@@ -1,0 +1,201 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http } from 'msw';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ok } from '../../../test/envelope';
+import { recordDto } from '../../../test/fixtures';
+import { renderRoutes } from '../../../test/render';
+import { server } from '../../../test/server';
+import { useOfflineSync } from '../hooks/useOfflineSync';
+import { DRAFT_KEY } from '../hooks/useCaptureDraft';
+import { CapturePage } from './CapturePage';
+
+function CaptureWithSync() {
+  useOfflineSync();
+  return <CapturePage />;
+}
+
+function textRecord(id: string, text: string, status: 'pending' | 'failed' = 'pending') {
+  return recordDto({ id, rawText: text, status });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('CapturePage', () => {
+  it('保存后时间线立刻出现本机条目，上传成功后换成服务端条目', async () => {
+    const user = userEvent.setup();
+    const serverRecords: unknown[] = [];
+    let received: unknown;
+    server.use(
+      http.get('*/api/v1/records', () =>
+        ok({ items: serverRecords, total: serverRecords.length, page: 1, pageSize: 20 }),
+      ),
+      http.post('*/api/v1/records', async ({ request }) => {
+        received = { body: await request.json(), key: request.headers.get('Idempotency-Key') };
+        serverRecords.push(textRecord('101', '明天上午九点开会'));
+        return ok(textRecord('101', '明天上午九点开会'), 201);
+      }),
+    );
+    renderRoutes([{ path: '/', element: <CaptureWithSync /> }], '/');
+    expect(await screen.findByText('还没有记录。写点什么，或者按住说话试试。')).toBeInTheDocument();
+
+    const input = screen.getByRole('textbox', { name: '记录内容' });
+    await user.type(input, '明天上午九点开会');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+
+    // 写入本机队列（IndexedDB）成功后才清空草稿
+    await waitFor(() => expect(input).toHaveValue(''));
+    const timelineEntry = await screen.findByRole('link', { name: /明天上午九点开会/ });
+    expect(timelineEntry).toHaveAttribute('href', '/library/101');
+    expect(within(timelineEntry).getByText('处理中…')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: '本机待上传' })).not.toBeInTheDocument(),
+    );
+    expect(received).toMatchObject({ body: { text: '明天上午九点开会' } });
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it('离线时保存，联网后自动上传', async () => {
+    const user = userEvent.setup();
+    let online = false;
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+    const posted: string[] = [];
+    server.use(
+      http.get('*/api/v1/records', () => ok({ items: [], total: 0, page: 1, pageSize: 20 })),
+      http.post('*/api/v1/records', async ({ request }) => {
+        const body: unknown = await request.json();
+        if (
+          typeof body === 'object' &&
+          body !== null &&
+          'text' in body &&
+          typeof body.text === 'string'
+        ) {
+          posted.push(body.text);
+        }
+        return ok(textRecord('7', '离线记的'), 201);
+      }),
+    );
+    renderRoutes([{ path: '/', element: <CaptureWithSync /> }], '/');
+    await user.type(screen.getByRole('textbox', { name: '记录内容' }), '离线记的');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+
+    const pending = await screen.findByRole('region', { name: '本机待上传' });
+    expect(within(pending).getByText('离线记的')).toBeInTheDocument();
+    expect(within(pending).getByText('待上传')).toBeInTheDocument();
+    expect(screen.getByText('待上传 1')).toBeInTheDocument();
+    expect(posted).toEqual([]);
+
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(posted).toEqual(['离线记的']));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: '本机待上传' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('处理失败的记录可以重试', async () => {
+    const user = userEvent.setup();
+    let retried = false;
+    server.use(
+      http.get('*/api/v1/records', () =>
+        ok({
+          items: [
+            recordDto({
+              id: '9',
+              kind: 'audio',
+              rawText: '语音备忘',
+              status: retried ? 'pending' : 'failed',
+              retryable: !retried,
+              error: retried ? null : { code: 'AUDIO_TOO_LONG', message: '录音超过 20 分钟' },
+            }),
+          ],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        }),
+      ),
+      http.post('*/api/v1/records/9/retry', () => {
+        retried = true;
+        return ok(textRecord('9', '语音备忘'));
+      }),
+    );
+    renderRoutes([{ path: '/', element: <CapturePage /> }], '/');
+    expect(await screen.findByText('处理失败：录音太长（不能超过 20 分钟）')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByText('处理中…')).toBeInTheDocument();
+    expect(retried).toBe(true);
+  });
+
+  it('输入内容是单个链接时提示「将保存为链接」', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/records', () => ok({ items: [], total: 0, page: 1, pageSize: 20 })),
+    );
+    renderRoutes([{ path: '/', element: <CapturePage /> }], '/');
+    await user.type(screen.getByRole('textbox', { name: '记录内容' }), 'https://example.com/a');
+    expect(screen.getByText('将保存为链接')).toBeInTheDocument();
+  });
+
+  it('识别出的提醒可以撤销；提醒建议点「设为提醒」后调用采纳接口', async () => {
+    const user = userEvent.setup();
+    let accepted = false;
+    let cancelled = false;
+    const record = () =>
+      recordDto({
+        id: '12',
+        rawText: '下周三下午三点体检，记得空腹',
+        status: 'ready',
+        reminders: [
+          {
+            reminderId: '45',
+            title: '体检',
+            status: cancelled ? 'cancelled' : 'active',
+            fireAt: '2026-12-16T07:00:00Z',
+            nextFireAt: cancelled ? null : '2026-12-16T07:00:00Z',
+            rrule: null,
+            auto: true,
+          },
+        ],
+        reminderSuggestions: [
+          {
+            id: 'a1b2',
+            title: '空腹准备',
+            fireAt: '2026-12-15T13:00:00Z',
+            rrule: null,
+            note: '',
+            confidence: 0.6,
+            evidence: '记得空腹',
+            reason: null,
+            accepted,
+            reminderId: accepted ? '46' : null,
+          },
+        ],
+      });
+    server.use(
+      http.get('*/api/v1/records', () =>
+        ok({ items: [record()], total: 1, page: 1, pageSize: 20 }),
+      ),
+      http.delete('*/api/v1/reminders/45', () => {
+        cancelled = true;
+        return ok(null);
+      }),
+      http.post('*/api/v1/records/12/reminder-suggestions/a1b2/accept', () => {
+        accepted = true;
+        return ok(record());
+      }),
+    );
+    renderRoutes([{ path: '/', element: <CapturePage /> }], '/');
+
+    await user.click(await screen.findByRole('button', { name: '撤销' }));
+    expect(await screen.findByText('已撤销')).toBeInTheDocument();
+    expect(cancelled).toBe(true);
+
+    expect(screen.getByText(/要设个提醒吗？/)).toHaveTextContent('空腹准备');
+    await user.click(screen.getByRole('button', { name: '设为提醒' }));
+    await waitFor(() => expect(accepted).toBe(true));
+    // 采纳后建议卡片消失（对应的提醒出现在 reminders 里）
+    await waitFor(() => expect(screen.queryByText(/要设个提醒吗？/)).not.toBeInTheDocument());
+  });
+});

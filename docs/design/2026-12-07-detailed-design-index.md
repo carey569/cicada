@@ -105,10 +105,10 @@ Phase 1+ 的任务类型由对应文档定义，同样遵守这个格式。
 | 领域 | 事件类型 |
 |---|---|
 | records | `records.record.created`、`records.record.processed`、`records.record.failed`、`records.record.updated`、`records.record.deleted` |
-| assistant | `assistant.turn.started`、`assistant.turn.completed`、`assistant.turn.failed`、`assistant.tool.called` |
+| assistant | `assistant.turn.started`、`assistant.turn.completed`、`assistant.turn.failed`、`assistant.turn.cancelled`、`assistant.tool.called` |
 | reminders | `reminders.reminder.created`、`reminders.reminder.updated`、`reminders.reminder.fired`、`reminders.reminder.completed`、`reminders.reminder.snoozed`、`reminders.reminder.cancelled`、`reminders.reminder.missed` |
 | notifications | `notifications.push.sent`、`notifications.push.failed`、`notifications.subscription.created`、`notifications.subscription.removed` |
-| identity | `identity.login.succeeded`、`identity.login.failed`、`identity.password.changed` |
+| identity | `identity.login.succeeded`、`identity.login.failed`、`identity.password.changed`、`identity.sessions.revoked` |
 
 `events` 的 `subject_type` 用单数实体名（`record`、`reminder`、`conversation`……），`subject_id` 存字符串化的 ID。
 
@@ -119,7 +119,7 @@ Phase 1+ 的任务类型由对应文档定义，同样遵守这个格式。
 | 领域 | 错误码 |
 |---|---|
 | records | `RECORD_NOT_FOUND`、`RECORD_NOT_RETRYABLE`、`RECORD_CONTENT_IMMUTABLE`、`FILE_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`AUDIO_TOO_LONG`；只出现在记录 `error.code` 字段里的：`RECORD_FILE_MISSING`、`RECORD_PROCESSING_FAILED` |
-| assistant | `CONVERSATION_NOT_FOUND`、`MODEL_UNAVAILABLE`、`TURN_IN_PROGRESS` |
+| assistant | `CONVERSATION_NOT_FOUND`、`MODEL_UNAVAILABLE`、`TURN_IN_PROGRESS`、`TURN_NOT_FOUND`、`TURN_CANCELLED`（只出现在 SSE 的 `error` 事件） |
 | reminders | `REMINDER_NOT_FOUND`、`REMINDER_IN_PAST`、`REMINDER_INVALID_RRULE`、`REMINDER_NOT_ACTIVE` |
 | notifications | `PUSH_SUBSCRIPTION_NOT_FOUND`、`PUSH_NOT_CONFIGURED` |
 | identity | `LOGIN_FAILED`、`LOGIN_THROTTLED`、`PASSWORD_NOT_SET`、`CSRF_CHECK_FAILED` |
@@ -146,6 +146,19 @@ Phase 1+ 的任务类型由对应文档定义，同样遵守这个格式。
 | reminders | `Notifier` | `notify(notification: Notification) -> DeliveryReport` | `reminders/adapters/notifications.py` 调用 notifications 的 `SendNotification` |
 
 `RecordHit` 至少包含：`record_id`、`kind`、`title`、`snippet`、`created_at`、`score`。
+
+实现时落定的导出名（模块通过 `DomainModule.exports` 导出，其它模块的适配器按名字取）：
+
+| 模块 | 导出名 | 用途 |
+|---|---|---|
+| records | `agent.search`、`agent.read`、`agent.capture_text` | assistant 的 `RecordSearch`、`RecordWriter` |
+| reminders | `create_reminder`、`update_reminder`、`cancel_reminder`、`list_reminders`、`get_reminder`、`complete_reminder`、`snooze_reminder`、`cancel_reminders_for_record` | assistant 的 `ReminderBook`、records 的 `ReminderScheduler` |
+| notifications | `send_notification` | reminders 的 `Notifier` |
+| identity | `auth.reauthenticate` | 导出数据前重新校验密码 |
+| 各模块 | `data_export.dump` | `POST /api/v1/exports` 汇总打包（records、reminders、assistant 提供） |
+| 各模块 | `cli.*` | 命令行扩展命令（`set-password`、`revoke-sessions`、`notify`、`rotate-vapid`、`reindex`、`check-models`） |
+
+各领域的 `APIRouter` 只写自己的前缀（如 `/reminders`），`/api/v1` 由组合根统一加上。
 
 ---
 

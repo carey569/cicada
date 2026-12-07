@@ -1,0 +1,36 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 测试覆盖率、vite-plugin-pwa 开发模式产物
+coverage
+dev-dist
+
+# gen:api 的输入：从开发环境后端下载的 OpenAPI 文档（需要登录 Cookie）
+openapi.json
+
+# Playwright 端到端测试的产物
+test-results
+playwright-report
+blob-report

@@ -1,0 +1,10 @@
+# /etc/systemd/system/cicada-alert@.service —— 任何 cicada 单元失败时给自己发推送
+# 由其它单元的 OnFailure=cicada-alert@%n.service 触发，%i 是失败的单元名
+[Unit]
+Description=Cicada alert for %i
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/cicada/deploy
+ExecStart=/usr/bin/docker compose exec -T api cicada notify --title "运维告警" --body "%i 执行失败，请查看 journalctl -u %i"

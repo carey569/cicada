@@ -1,0 +1,12 @@
+# /etc/systemd/system/cicada-backup.timer —— 每天 03:30（北京时间）执行 cicada-backup.service
+[Unit]
+Description=Run Cicada backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Shanghai
+RandomizedDelaySec=10m
+# 关机错过的那次，开机后补跑
+Persistent=true
+
+[Install]
+WantedBy=timers.target

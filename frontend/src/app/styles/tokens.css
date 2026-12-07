@@ -1,0 +1,54 @@
+/*
+ * 设计令牌。组件只使用这些变量（经 index.css 的 @theme 映射成 Tailwind 工具类），不写魔法数值。
+ * 深色模式由 <html data-theme="dark"> 切换；对比度按 WCAG AA 选取。
+ */
+
+:root,
+[data-theme='light'] {
+  --cc-bg: #f7f7f5;
+  --cc-surface: #ffffff;
+  --cc-surface-2: #efefeb;
+  --cc-fg: #1c1f1d;
+  --cc-muted: #5b625d;
+  --cc-border: #dcdcd6;
+  --cc-primary: #2f6b4f;
+  --cc-on-primary: #ffffff;
+  --cc-primary-soft: #e3efe8;
+  --cc-danger: #b3261e;
+  --cc-danger-soft: #fbe9e7;
+  --cc-warning: #7a5000;
+  --cc-warning-soft: #fdf1d8;
+  --cc-mark: #fff0a8;
+  --cc-overlay: rgb(0 0 0 / 0.4);
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --cc-bg: #141614;
+  --cc-surface: #1d201e;
+  --cc-surface-2: #282c29;
+  --cc-fg: #e8ebe8;
+  --cc-muted: #a4aca6;
+  --cc-border: #363c38;
+  --cc-primary: #7cc4a0;
+  --cc-on-primary: #0f2219;
+  --cc-primary-soft: #1f3529;
+  --cc-danger: #f2918a;
+  --cc-danger-soft: #3b1f1d;
+  --cc-warning: #e6b45c;
+  --cc-warning-soft: #3a2e17;
+  --cc-mark: #5c5220;
+  --cc-overlay: rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+:root {
+  --cc-radius-sm: 8px;
+  --cc-radius: 12px;
+  --cc-radius-lg: 18px;
+  --cc-header-height: 52px;
+  --cc-tabbar-height: 56px;
+  /* 点击区域不小于 44 × 44 px */
+  --cc-touch: 44px;
+  --cc-content-max: 720px;
+}

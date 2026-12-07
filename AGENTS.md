@@ -31,8 +31,10 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 | 类型检查 | `uv run mypy src` |
 | 测试 | `uv run pytest` |
 | 架构检查 | `uv run lint-imports`（规则见后端架构文档"架构守护"一节，写入 pyproject.toml） |
+| 测试数据库 | 测试会删库重建 `CICADA_TEST_DATABASE_URL` 指向的库，例如 `postgresql+asyncpg://cicada:cicada@localhost:55432/cicada_test`；只升级部分迁移用 `CICADA_TEST_MIGRATION_TARGETS` |
+| 本地试用 | `cp .env.example .env` 后 `uv run cicada migrate`、`uv run cicada set-password`、`uv run cicada worker`、`uv run cicada serve --reload`；没有模型密钥时用 `config/models.fake.yaml` |
 
-尚未创建 `backend/pyproject.toml` 时：在 `backend/` 下执行 `uv init --package --python 3.12 --name cicada`（生成 src 布局，包名为 `cicada`；显式指定版本和名字，避免按本机较新的 Python 写入版本要求、按目录名给包命名，与 `ruff.toml`、`mypy.ini` 和架构守护配置不一致），再 `uv add --dev ruff mypy pytest import-linter`，并把后端架构文档"架构守护"一节的 import-linter 配置加入 pyproject.toml。`ruff.toml` 和 `mypy.ini` 已经放在 `backend/` 下。
+新增领域模块按 [后端模块接入说明](docs/guides/2026-12-07-backend-module-integration.md) 编写，并登记到 `src/cicada/modules.py` 和 import-linter 契约。
 
 ### 前端（在 `frontend/` 下执行）
 
@@ -44,8 +46,9 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 | 类型检查 | `pnpm typecheck` |
 | 测试 | `pnpm test` |
 | 构建 | `pnpm build` |
+| 端到端 | `pnpm e2e`（启动真实后端和 Vite，用本机 Chrome 跑 `e2e/` 下的用例；需要本地 PostgreSQL） |
 
-前端骨架（package.json、tsconfig、lint 配置、src/）由 Vite 脚手架生成，不在初始化时手写，否则会和脚手架生成的文件冲突。脚手架生成之前，上面的命令都还不能用：按 [docs/guides/2026-12-07-frontend-scaffold-checklist.md](docs/guides/2026-12-07-frontend-scaffold-checklist.md) 生成脚手架并接入规范，完成后才可用。`.prettierrc.json`、`.prettierignore`、`.dependency-cruiser.cjs` 已经放在 `frontend/` 下。
+接口类型 `src/shared/api/schema.ts` 由后端 OpenAPI 生成：后端以 `CICADA_EXPOSE_API_DOCS=true` 启动，登录后下载 `/api/v1/openapi.json` 存为 `frontend/openapi.json`，再运行 `pnpm gen:api`；不要手改生成的文件。
 
 包管理器统一用 pnpm，只提交它的锁文件；不要用其它包管理器安装依赖，否则会多出一份互相矛盾的锁文件。
 

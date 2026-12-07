@@ -188,6 +188,7 @@ flowchart LR
 | `POST /records/files` | multipart 上传语音 / 图片 / 文件，生成一条记录，可附一段文字说明 |
 | `GET /records`、`GET /records/{record_id}`、`PATCH /records/{record_id}`、`DELETE /records/{record_id}` | 列表支持 `q`（混合检索）、`kind`、`tag`、`since`、`until`、`page`、`pageSize`；`PATCH` 只能改派生字段（标签、标题），原文不可改；删除是软删除 |
 | `POST /records/{record_id}/retry` | 加工失败后重试 |
+| `POST /records/{record_id}/reminder-suggestions/{suggestion_id}/accept` | 把识别出的提醒建议设为提醒 |
 | `GET /records/{record_id}/file` | 鉴权后返回原文件（文件下载，不套响应体） |
 | `POST /conversations`、`GET /conversations`、`GET /conversations/{conversation_id}`、`GET /conversations/{conversation_id}/turns` | 新建、列出、查看会话，分页取历史轮次 |
 | `POST /conversations/{conversation_id}/messages` | 发送一条消息，返回 SSE 流（事件见 §4.4） |
