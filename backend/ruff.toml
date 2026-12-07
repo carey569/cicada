@@ -1,0 +1,40 @@
+# Ruff 配置：同时负责 lint 和格式化
+# 检查：ruff check .（自动修复加 --fix）
+# 格式化：ruff format .
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[lint]
+select = [
+  "E", "W", # pycodestyle
+  "F",      # pyflakes：未使用的导入/变量、未定义名称
+  "I",      # import 排序
+  "N",      # PEP 8 命名
+  "UP",     # 使用新版本 Python 语法
+  "B",      # 常见 bug 模式（可变默认参数等）
+  "SIM",    # 可简化的写法
+  "C4",     # 推导式
+  "RET",    # return 语句
+  "PTH",    # 用 pathlib 代替 os.path
+  "T20",    # 禁止 print
+  "G",      # 日志中不用 f-string 拼接
+  "S",      # 安全检查（bandit）
+  "PT",     # pytest 风格
+  "RUF",    # Ruff 自带规则
+]
+ignore = [
+  "E501",   # 行长交给 formatter
+  # 允许在字符串、文档字符串、注释中使用中文全角标点（，：（）等）
+  "RUF001",
+  "RUF002",
+  "RUF003",
+]
+
+[lint.per-file-ignores]
+# 测试中允许 assert 和硬编码的测试密码
+"tests/**" = ["S101", "S105", "S106"]
+
+[format]
+quote-style = "double"
+docstring-code-format = true

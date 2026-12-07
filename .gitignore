@@ -221,3 +221,48 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ======== 以下由 project-init 追加 ========
+
+# ---- 系统与编辑器 ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*~
+
+# ---- 环境变量与密钥 ----
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- AI 编码助手的个人配置 ----
+.claude/settings.local.json
+CLAUDE.local.md
+
+# ---- 日志与临时文件 ----
+tmp/
+
+# ---- Python ----
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+
+# ---- 前端（frontend/）----
+node_modules/
+dist-ssr/
+coverage/
+*.local
+*.tsbuildinfo
+.eslintcache
+logs/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+# 上面 Python 模板里的 lib/ 会误伤前端的 src/shared/lib/，这里重新纳入
+!frontend/**/lib/
