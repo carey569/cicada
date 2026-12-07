@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { deleteRecord, retryRecord, updateRecord } from '../api';
+import { acceptSuggestion, deleteRecord, retryRecord, updateRecord } from '../api';
 
 /** 修改标题、标签。 */
 export function useUpdateRecord(recordId: string) {
@@ -39,6 +39,21 @@ export function useRetryRecordDetail(recordId: string) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['records', 'detail', recordId] }),
         queryClient.invalidateQueries({ queryKey: ['records', 'list'] }),
+      ]);
+    },
+  });
+}
+
+/** 把识别出的提醒建议设为提醒（后端创建提醒并把建议标为已采纳）。 */
+export function useAcceptRecordSuggestion(recordId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (suggestionId: string) => acceptSuggestion(recordId, suggestionId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['records', 'detail', recordId] }),
+        queryClient.invalidateQueries({ queryKey: ['records', 'list'] }),
+        queryClient.invalidateQueries({ queryKey: ['reminders'] }),
       ]);
     },
   });

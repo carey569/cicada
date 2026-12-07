@@ -32,6 +32,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   TURN_IN_PROGRESS: '上一个问题还在回答中',
   TURN_NOT_FOUND: '这一轮对话不存在',
   TURN_CANCELLED: '已停止',
+  CONTEXT_TOO_LONG: '对话太长了，已经只保留最近几轮，请重新发送',
   // reminders / notifications
   REMINDER_NOT_FOUND: '提醒不存在或已删除',
   REMINDER_IN_PAST: '这个时间已经过了',

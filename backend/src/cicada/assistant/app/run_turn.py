@@ -4,6 +4,7 @@
 |---|---|---|
 | 正常结束（final / max_steps / length / empty） | completed，写用量、引用、提醒快照 | ``done`` |
 | ``ModelUnavailableError`` | failed，model_error，``MODEL_UNAVAILABLE`` | ``error`` |
+| ``ContextTooLongError`` | failed，model_error，``CONTEXT_TOO_LONG``；历史起点前移到最近 5 轮 | ``error`` |
 | 单轮超用量、超过单轮总时长、模型拒绝请求、其它异常 | failed，internal_error，``INTERNAL`` | ``error`` |
 | 用户停止 | cancelled，``TURN_CANCELLED`` | ``error`` |
 | 进程退出 | failed，interrupted，``INTERNAL`` | ``error`` |
@@ -17,7 +18,7 @@ from collections.abc import Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 
-from ..domain.errors import ModelUnavailableError, TurnBudgetExceededError
+from ..domain.errors import ContextTooLongError, ModelUnavailableError, TurnBudgetExceededError
 from ..domain.model import StopReason, Turn, TurnStatus
 from .kernel.citations import RecordResolver
 from .kernel.components import AgentComponents
@@ -60,6 +61,10 @@ def _failed(reason: StopReason, code: str, message: str, turn: Turn) -> TurnOutc
         error_code=code,
         error_message=message,
     )
+
+
+KEEP_TURNS_AFTER_OVERFLOW = 5
+"""模型报告上下文超长后，历史只保留最近这么多轮。"""
 
 
 class RunTurn:
@@ -132,6 +137,10 @@ class RunTurn:
                 error_code=CANCELLED_CODE,
                 error_message=CANCELLED_MESSAGE,
             )
+        except ContextTooLongError as err:
+            logger.warning("轮次 %s 输入超过模型上下文长度，缩短历史", started.turn_id)
+            await self._shrink_context(ctx)
+            outcome = _failed(StopReason.MODEL_ERROR, "CONTEXT_TOO_LONG", str(err), ctx.turn)
         except ModelUnavailableError as err:
             outcome = _failed(StopReason.MODEL_ERROR, "MODEL_UNAVAILABLE", str(err), ctx.turn)
         except TurnBudgetExceededError as err:
@@ -147,6 +156,32 @@ class RunTurn:
             outcome = _failed(StopReason.INTERNAL_ERROR, "INTERNAL", "服务器内部错误", ctx.turn)
         control.finishing = True
         return await self._finish(ctx, outcome, emit)
+
+    async def _shrink_context(self, ctx: TurnContext) -> None:
+        """上下文超长：把历史起点前移，只保留最近 ``KEEP_TURNS_AFTER_OVERFLOW`` 轮（详细设计 §10）。
+
+        已经不足这么多轮时每次再少保留一轮，最后不带任何历史，保证重试总能缩短输入。
+        """
+        try:
+            async with self._uow() as uow:
+                conversation = await uow.conversations.get(
+                    ctx.turn.conversation_id, for_update=True
+                )
+                sizes = await uow.turns.completed_sizes(
+                    ctx.turn.conversation_id, conversation.context_start_turn_id, ctx.turn_id
+                )
+                keep = (
+                    KEEP_TURNS_AFTER_OVERFLOW
+                    if len(sizes) > KEEP_TURNS_AFTER_OVERFLOW
+                    else max(len(sizes) - 1, 0)
+                )
+                start = sizes[-keep].turn_id if keep else ctx.turn_id
+                if start != conversation.context_start_turn_id:
+                    conversation.move_context_start(start, self._clock.now())
+                    await uow.conversations.save(conversation)
+                    await uow.commit()
+        except Exception:
+            logger.exception("轮次 %s 缩短历史失败", ctx.turn_id)
 
     async def _finish(self, ctx: TurnContext, outcome: TurnOutcome, emit: EventSink) -> TurnOutcome:
         """写轮次状态（以数据库为准）→ ``turn_end`` 钩子 → 最后一条事件。"""

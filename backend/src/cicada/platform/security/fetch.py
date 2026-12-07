@@ -59,7 +59,7 @@ class FetchLimits:
     """
 
     max_redirects: int = 5
-    connect_timeout: float = 5.0
+    connect_timeout: float = 10.0  # 大陆服务器访问境外网站时 TLS 握手常常要好几秒
     total_timeout: float = 15.0
     max_bytes: int = 10 * MB
 

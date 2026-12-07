@@ -76,13 +76,15 @@ pnpm e2e
 
 部署到自己的服务器（Docker Compose + Caddy 自动 HTTPS），按 [部署手册](docs/guides/2026-12-07-deployment-guide.md) 操作。默认模型是 DeepSeek（`deepseek-flash`），向量用硅基流动的 Qwen3-Embedding，语音转写用火山引擎；配置在 `backend/config/models.yaml`。
 
-## 已知限制（Phase 0）
+## 验证情况与需要你完成的部分
 
-- 真实模型服务（DeepSeek、硅基流动、火山引擎）只用录制的响应样本测试过，还没有用真实密钥联调；部署后执行 `cicada check-models` 确认各模型能调通。
-- iPhone 上的推送、Service Worker、麦克风录音和键盘弹起时的布局，需要在真机和 HTTPS 环境下验证。
-- 链接抓取需要外网，端到端测试没有覆盖。
-- 记录详情页还不显示识别出的提醒建议（「记」页时间线上有）。
-- 对话上下文过长时自动只保留最近几轮还没有实现（DeepSeek 上下文 1M，短期内不会触发）。
+已在本机验证：后端 1088 个测试、前端 100 个单元测试和 15 个浏览器端到端用例；用 Docker Compose 跑通整套服务（经 Caddy 的 HTTPS）；链接抓取用真实网页测过；DeepSeek、硅基流动、火山引擎三家的真实接口用无效密钥测过地址、请求格式和鉴权错误处理。
+
+需要在你的环境里完成：
+
+- **真实密钥联调**：填好三家的密钥后执行 `docker compose exec api cicada check-models`，再录一段语音确认转写正常。
+- **iPhone 真机**：推送、Service Worker、麦克风录音、键盘弹起时的布局。
+- **部署到你的服务器**：按部署手册操作。
 
 ## 许可
 

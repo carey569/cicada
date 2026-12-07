@@ -10,8 +10,9 @@ import pytest
 from sqlalchemy import text
 
 from cicada.platform.db import Database
-from cicada.platform.llm.errors import ProviderUnavailableError
+from cicada.platform.llm.errors import ContextTooLongError, ProviderUnavailableError
 from cicada.platform.llm.fake import FAKE_ANSWER_PREFIX, FakeReply, make_tool_call
+from cicada.platform.llm.types import UserMessage
 from tests.assistant.support import BASE, Env, GatedChatModel, make_env, parse_sse
 from tests.conftest import ClientFactory
 
@@ -347,3 +348,32 @@ async def test_records_adapter_paths(env: Env) -> None:
     assert '"id":"500"' in results[1]
     async with env.parts.uow() as uow:
         assert (await uow.turns.get(turn.id or 0)).citations[0].record_id == "123"
+
+
+async def test_context_too_long_shrinks_history_to_recent_turns(
+    env: Env, database: Database
+) -> None:
+    """模型报告上下文超长：本轮失败（CONTEXT_TOO_LONG），历史起点前移到最近 5 轮，重试时只带这 5 轮。"""
+    cid = await env.create_conversation()
+    for index in range(7):
+        env.fake.script([f"回答{index}"])
+        events = await env.ask(cid, f"问题{index}")
+        assert events[-1][0] == "done"
+
+    env.fake.script([ContextTooLongError("maximum context length exceeded", provider="fake")])
+    events = parse_sse((await env.send(cid, "问题7")).text)
+    await env.parts.supervisor.drain()
+    assert events[-1][0] == "error"
+    assert events[-1][1]["code"] == "CONTEXT_TOO_LONG"
+
+    env.fake.script(["好了"])
+    events = await env.ask(cid, "问题8")
+    assert events[-1][0] == "done"
+    request = env.fake.requests[-1]
+    user_texts = [str(m.content) for m in request.messages if isinstance(m, UserMessage)]
+    joined = "\n".join(user_texts)
+    assert "问题8" in joined
+    for kept in ("问题2", "问题3", "问题4", "问题5", "问题6"):
+        assert kept in joined
+    for dropped in ("问题0", "问题1", "问题7"):
+        assert dropped not in joined

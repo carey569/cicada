@@ -9,6 +9,7 @@ import openai
 
 from cicada.platform.llm.errors import (
     BadRequestError,
+    ContextTooLongError,
     LLMError,
     ModelNotFoundError,
     ProviderAuthError,
@@ -54,6 +55,26 @@ def _summary(err: BaseException) -> str:
     return f"{type(err).__name__}: {text}"[:_MESSAGE_LIMIT]
 
 
+_CONTEXT_LENGTH_MARKERS = (
+    "context_length_exceeded",
+    "maximum context length",
+    "context length",
+    "context window",
+    "too many tokens",
+    "prompt is too long",
+    "上下文长度",
+)
+
+
+def is_context_length_error(err: "openai.APIStatusError") -> bool:
+    """400 响应是不是「输入超过上下文长度」（按错误码和常见措辞判断，大小写不敏感）。"""
+    body = err.body if isinstance(err.body, dict) else {}
+    inner = body.get("error", body)
+    code = str(inner.get("code") or "") if isinstance(inner, dict) else ""
+    text = f"{code} {getattr(err, 'message', '')} {err}".lower()
+    return any(marker in text for marker in _CONTEXT_LENGTH_MARKERS)
+
+
 def map_openai_error(err: BaseException, *, provider: str, model: str | None) -> LLMError:
     """把一个 SDK / httpx 异常转换成对应的 ``LLMError``（调用方 ``raise ... from err``）。"""
     if isinstance(err, openai.APIStatusError):
@@ -76,7 +97,7 @@ def map_openai_error(err: BaseException, *, provider: str, model: str | None) ->
         elif status == 404:
             error_type = ModelNotFoundError
         elif 400 <= status < 500:
-            error_type = BadRequestError
+            error_type = ContextTooLongError if is_context_length_error(err) else BadRequestError
         return error_type(
             message, provider=provider, model=model, status=status, provider_request_id=request_id
         )

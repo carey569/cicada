@@ -137,6 +137,14 @@ export async function fetchRecord(
   return toRecordDetail(dto);
 }
 
+/** POST /api/v1/records/{record_id}/reminder-suggestions/{suggestion_id}/accept：把建议设为提醒。 */
+export async function acceptSuggestion(recordId: string, suggestionId: string): Promise<void> {
+  await request<unknown>(
+    `/api/v1/records/${encodeURIComponent(recordId)}/reminder-suggestions/${encodeURIComponent(suggestionId)}/accept`,
+    { method: 'POST' },
+  );
+}
+
 /** PATCH /api/v1/records/{record_id}：只能改标题和标签。 */
 export async function updateRecord(
   id: string,

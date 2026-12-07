@@ -21,7 +21,11 @@ from cicada.assistant.app.ports import (
     ReasoningDelta,
     TextDelta,
 )
-from cicada.assistant.domain.errors import ModelRequestError, ModelUnavailableError
+from cicada.assistant.domain.errors import (
+    ContextTooLongError,
+    ModelRequestError,
+    ModelUnavailableError,
+)
 from cicada.assistant.domain.model import LogMessage, ModelBinding, Role, ToolCall, Usage
 from cicada.platform.llm import (
     AssistantMessage,
@@ -36,6 +40,9 @@ from cicada.platform.llm import (
     SystemMessage,
     ToolMessage,
     UserMessage,
+)
+from cicada.platform.llm import (
+    ContextTooLongError as LlmContextTooLongError,
 )
 from cicada.platform.llm import ReasoningDelta as LlmReasoningDelta
 from cicada.platform.llm import TextDelta as LlmTextDelta
@@ -162,6 +169,8 @@ class RouterChatModel:
                         yield TextDelta(event.text)
                     elif isinstance(event, Completed):
                         result = event.result
+        except LlmContextTooLongError as err:
+            raise ContextTooLongError() from err
         except BadRequestError as err:
             raise ModelRequestError(f"模型拒绝了请求：{err.message}") from err
         except LLMError as err:

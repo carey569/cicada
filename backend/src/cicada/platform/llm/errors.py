@@ -82,6 +82,10 @@ class BadRequestError(LLMError):
     """400、422：通常是我们的 bug。"""
 
 
+class ContextTooLongError(BadRequestError):
+    """400：输入超过了模型的上下文长度（调用方应缩短历史后重试）。"""
+
+
 class ContentRefusedError(LLMError):
     """``finish_reason = content_filter``。"""
 

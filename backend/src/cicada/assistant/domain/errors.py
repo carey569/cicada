@@ -45,6 +45,13 @@ class ModelUnavailableError(AssistantError):
         super().__init__(message)
 
 
+class ContextTooLongError(AssistantError):
+    """模型报告输入超过上下文长度：本轮失败，历史起点前移到最近几轮后由用户重试。"""
+
+    def __init__(self, message: str = "对话太长了，已经只保留最近几轮，请重新发送") -> None:
+        super().__init__(message)
+
+
 class ModelRequestError(AssistantError):
     """模型拒绝了请求（400 一类）：通常是程序缺陷，本轮按内部错误失败。"""
 

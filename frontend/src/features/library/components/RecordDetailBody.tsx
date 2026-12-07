@@ -5,7 +5,11 @@ import { showToast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/Button';
 import { Icon } from '../../../shared/ui/Icon';
 import { useMoreContent } from '../hooks/useMoreContent';
-import { useRetryRecordDetail, useUpdateRecord } from '../hooks/useRecordMutations';
+import {
+  useAcceptRecordSuggestion,
+  useRetryRecordDetail,
+  useUpdateRecord,
+} from '../hooks/useRecordMutations';
 import { askAboutRecordPath } from '../lib/ask-about-record';
 import {
   RECORD_KIND_LABELS,
@@ -15,6 +19,7 @@ import {
   type RecordDetail,
 } from '../model';
 import { RecordContentView } from './RecordContentView';
+import { RecordSuggestions, notifyAcceptResult } from './RecordSuggestions';
 import { TagEditor } from './TagEditor';
 import { TitleEditor } from './TitleEditor';
 
@@ -27,6 +32,7 @@ export function RecordDetailBody({ record }: RecordDetailBodyProps) {
   const update = useUpdateRecord(record.id);
   const retry = useRetryRecordDetail(record.id);
   const more = useMoreContent(record.id, record.contentNextOffset);
+  const accept = useAcceptRecordSuggestion(record.id);
 
   const handleSave = (patch: { title?: string; tags?: string[] }): void => {
     update.mutate(patch, { onError: (err) => showToast(toUserMessage(err), 'error') });
@@ -121,6 +127,17 @@ export function RecordDetailBody({ record }: RecordDetailBodyProps) {
           </ul>
         </section>
       )}
+
+      <RecordSuggestions
+        suggestions={record.suggestions}
+        isAccepting={accept.isPending}
+        onAccept={(suggestionId) =>
+          accept.mutate(suggestionId, {
+            onSuccess: () => notifyAcceptResult(undefined),
+            onError: (err) => notifyAcceptResult(err),
+          })
+        }
+      />
 
       <Link
         to={askAboutRecordPath(record.id)}
