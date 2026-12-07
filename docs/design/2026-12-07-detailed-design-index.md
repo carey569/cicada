@@ -251,7 +251,7 @@ notifications 发出的 Web Push 载荷（JSON），由提醒与推送文档负�
 
 | # | 问题 | 决定 | 落到哪里 |
 |---|---|---|---|
-| 1 | 服务器放在哪里 | 香港或海外云服务器；不需要 ICP 备案，安卓 Web Push 可用 | 总方案 §0（已改）、部署 |
+| 1 | 服务器放在哪里 | 改为用用户已有的大陆服务器和已备案域名（原定香港或海外，已取消）。模型服务都在国内，直连即可；Docker Hub 需要镜像加速；安卓手机在大陆收不到 Web Push（连不上 FCM），iPhone 不受影响，用安卓手机时需要备用提醒渠道。已确认：服务器 2 核 4G 以上，80/443 空闲，由 Caddy 直接对外并自动申请证书；用户用 iPhone 接收提醒，Phase 0 不做备用提醒渠道 | 总方案 §0（已改）、部署（已改） |
 | 2 | 记录处理状态怎么刷新 | 有记录在处理且页面可见时，前端每 3 秒查一次；没有处理中的记录就不发请求 | 前端 PWA（按其默认做法） |
 | 3 | 「停止生成」按钮 | 要。新增 `POST /api/v1/conversations/{conversation_id}/turns/{turn_id}/cancel`，轮次状态加 `cancelled`，该轮整轮不进入后续上下文 | 问答 agent、前端、总方案 §4.2（已改） |
 | 4 | 删除记录时 | 原文件保留 30 天可恢复，之后由 `platform.maintenance` 清理没有被未删除记录引用的文件；由该记录识别出、还没触发的提醒一并取消（records 的 `ReminderScheduler` 端口增加 `cancel_for_record(record_id)`，调用 reminders 的 `CancelReminder`） | 记录、平台层、提醒与推送 |

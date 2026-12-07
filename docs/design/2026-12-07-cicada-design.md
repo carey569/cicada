@@ -25,7 +25,7 @@
 
 需要你准备的：
 
-1. **一台香港或海外的云服务器和一个域名**。大陆服务器需要 ICP 备案，而且安卓手机的 Web Push 依赖 Google FCM，在大陆基本收不到。Web Push 和 PWA 都要求 HTTPS，Caddy 会自动申请证书。
+1. **服务器和域名**：用你已有的大陆服务器和已备案的域名。Web Push 和 PWA 都要求 HTTPS，Caddy 会自动申请证书。DeepSeek、火山引擎、硅基流动都在国内，服务器直连即可。两点注意：Docker Hub 在大陆拉不动，部署前要配镜像加速（部署文档 §7.1）；安卓手机的 Web Push 要经过 Google 的推送服务 FCM，在大陆收不到，iPhone 走苹果的推送服务，可以正常收到。你用 iPhone 接收提醒，所以 Phase 0 不做备用提醒渠道；以后换安卓手机时再加（见 §13）。服务器为 2 核 4G 以上，80/443 端口空闲，由 Caddy 直接对外。
 2. **DeepSeek API Key**；**硅基流动 API Key**（只用于向量化，自部署嵌入模型后就不需要了）。都是国内直连，服务器不需要代理。
 3. **火山引擎账号**：在豆包语音控制台开通「大模型录音文件识别（极速版）」，资源 ID `volc.bigasr.auc_turbo`，拿到 API Key（新版控制台）或 APP ID + Access Token（旧版控制台）。
 

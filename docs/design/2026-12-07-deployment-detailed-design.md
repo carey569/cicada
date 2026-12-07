@@ -493,11 +493,11 @@ DISK_ALERT_PERCENT=80
 | 模型服务 | DeepSeek API Key；硅基流动 API Key；火山引擎豆包语音开通「大模型录音文件识别（极速版）」（资源 ID `volc.bigasr.auc_turbo`）并拿到 API Key |
 | 备份密钥（可选） | 在自己电脑上 `age-keygen -o cicada-backup.key`，私钥离线保管（密码管理器），公钥填进 `.env` |
 
-**大陆服务器的网络问题**（遇到再处理）：
+**大陆服务器的网络问题**（本项目用的是已有的大陆服务器和已备案域名，部署前先处理）：
 
 - 拉 Docker Hub 镜像失败：配置 Docker 的镜像加速（云厂商一般提供），或在别处构建后推到云厂商的私有镜像仓库再拉取。
 - 构建时装 Python / npm 依赖慢：uv 和 pnpm 都支持换国内镜像源，通过构建参数或环境变量传入（具体变量名以 uv、pnpm 官方文档为准），不要写死进 Dockerfile。
-- **安卓 Chrome 的 Web Push 依赖 FCM**，大陆网络下服务器和手机都可能连不上 FCM，推送会失败；iPhone 的推送走 Apple 的服务，一般可用。如果主要用安卓手机，建议服务器选香港或海外区域（见待定问题 6）。
+- **安卓 Chrome 的 Web Push 依赖 FCM**：服务器要能连上 FCM（香港 / 海外服务器可以），手机也要能连上 FCM。手机在大陆网络下基本连不上，推送会收不到，这一半换服务器区域解决不了；iPhone 的推送走 Apple 的服务，在大陆可用。主要用安卓手机时需要备用提醒渠道（总方案 §13）。
 
 ### 7.2 步骤
 
@@ -1037,6 +1037,6 @@ services:
 3. **新增的 CLI 命令**：`cicada healthcheck worker`（检查 worker 的 LISTEN 连接，供 Docker 健康检查）、`cicada notify --title --body`（给自己发一条推送，供运维告警）。需要平台层文档的 CLI 清单收录；`notify` 的推送载荷需要提醒与推送文档定一个 `data.kind`（如 `ops`）。
 4. **备份由宿主机执行**：建议把共用约定里的 `platform.backup` 任务类型标为「不使用」，改为新增 `settings` 键 `platform.backup.last_success_at`（`{at, file, bytes}`）和命令 `cicada backup-status record`，供「我」页面显示最近一次备份。这会改动共用约定第 2、4.1 节，需要确认。
 5. **文件下载的 CSP 叠加**：Caddy 站点级 CSP 是否会覆盖后端给下载接口设的更严格 CSP，要实测；可能需要改成 `?Content-Security-Policy` 写法。
-6. **服务器区域**（需要你决定）：大陆服务器需要 ICP 备案，且安卓手机的 Web Push（经 FCM）大概率不可用；香港 / 海外服务器没有这两个问题，调用 DeepSeek、火山引擎、硅基流动也正常。主要用 iPhone 并且已有备案域名时，大陆服务器可行。
+6. **服务器区域**（已定：用已有的大陆服务器和已备案域名；以下为当初的比较）：大陆服务器需要 ICP 备案，服务器在大陆时也连不上 FCM。香港 / 海外服务器调用 DeepSeek、火山引擎、硅基流动都正常。更正：安卓手机本身在大陆网络下也连不上 FCM，这一点换服务器区域解决不了，用安卓手机时需要备用提醒渠道。
 7. **镜像从哪里构建**：Phase 0 默认在服务器上直接构建。如果服务器拉不动 Docker Hub、PyPI、npm，改为在本地或 CI 构建后推到云厂商私有镜像仓库，Compose 改为只拉取镜像。
 8. **告警渠道**：目前只有 Web Push（服务器内部）和外部探活（短信 / 邮件）。是否需要飞书 / 企业微信机器人作为第二渠道，等实际使用后再定。
