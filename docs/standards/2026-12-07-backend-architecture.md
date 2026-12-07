@@ -209,7 +209,10 @@ class ApiResponse[T](BaseModel):
   | `PERMISSION_DENIED` | 403 | 无权限 |
   | `NOT_FOUND` | 404 | 资源不存在 |
   | `CONFLICT` | 409 | 状态冲突、重复提交 |
+  | `PAYLOAD_TOO_LARGE` | 413 | 请求体或上传文件超过上限 |
+  | `RATE_LIMITED` | 429 | 请求过于频繁 |
   | `INTERNAL` | 500 | 未预期的错误 |
+  | `UNAVAILABLE` | 503 | 依赖的服务暂时不可用（数据库、模型服务） |
   | `ORDER_NOT_FOUND`、`ORDER_ALREADY_PAID` | 404、409 | 领域错误示例 |
 
 - 每个领域在 `adapters/api/errors.py` 中登记"异常 → 错误码"；`platform/api.py` 注册全局异常处理器，统一转换为响应体。未登记的异常返回 `INTERNAL`，完整堆栈只写日志。
@@ -237,7 +240,7 @@ class ApiResponse[T](BaseModel):
 
 **对话流**：对话接口 `POST /api/v1/conversations/{conversation_id}/messages` 返回 `text/event-stream`，不套统一响应体：
 
-- 事件名：`text`（文字增量）、`thinking`（思考中，无内容）、`tool_start`、`tool_end`、`citation`（引用的记录）、`done`（含用量）、`error`。
+- 事件名和 data 的结构以[详细设计索引与共用约定](../design/2026-12-07-detailed-design-index.md)第 6 节为准：`turn`、`thinking`、`text`、`tool_start`、`tool_end`、`citation`、`reminder`、`done`、`error`。
 - `data` 是 camelCase 的 JSON。`error` 事件的 data 为 `{code, message, requestId}`，字段与统一响应体一致，错误码同样在 `adapters/api/errors.py` 中登记。
 - 流开始之前就能发现的错误（参数错误、会话不存在、未登录）仍然返回普通的统一响应体和对应 HTTP 状态码。
 

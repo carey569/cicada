@@ -6,6 +6,7 @@
 - 状态：评审中（v2：默认模型改为 DeepSeek，后期可自部署；agent 内核参考 DeepSeek Harness；语音转写改用火山引擎；worker 改为事件驱动；嵌入模型改为 Qwen3-Embedding；接口和代码结构对齐 docs/standards 下的规范）
 - 范围：整体架构 + 六项能力设计 + 分阶段路线图；Phase 0（MVP）给到可直接开工的粒度
 - 外部事实核对日期：2026-12-07（DeepSeek API 文档、DeepSeek Harness 仓库）
+- 详细设计：各章落到实现粒度的设计见 [详细设计索引与共用约定](2026-12-07-detailed-design-index.md)
 
 ---
 
@@ -24,7 +25,7 @@
 
 需要你准备的：
 
-1. **一个域名**，解析到云服务器。Web Push 和 PWA 都要求 HTTPS，Caddy 会自动申请证书。
+1. **一台香港或海外的云服务器和一个域名**。大陆服务器需要 ICP 备案，而且安卓手机的 Web Push 依赖 Google FCM，在大陆基本收不到。Web Push 和 PWA 都要求 HTTPS，Caddy 会自动申请证书。
 2. **DeepSeek API Key**；**硅基流动 API Key**（只用于向量化，自部署嵌入模型后就不需要了）。都是国内直连，服务器不需要代理。
 3. **火山引擎账号**：在豆包语音控制台开通「大模型录音文件识别（极速版）」，资源 ID `volc.bigasr.auc_turbo`，拿到 API Key（新版控制台）或 APP ID + Access Token（旧版控制台）。
 
@@ -188,13 +189,15 @@ flowchart LR
 | `GET /records`、`GET /records/{record_id}`、`PATCH /records/{record_id}`、`DELETE /records/{record_id}` | 列表支持 `q`（混合检索）、`kind`、`tag`、`since`、`until`、`page`、`pageSize`；`PATCH` 只能改派生字段（标签、标题），原文不可改；删除是软删除 |
 | `POST /records/{record_id}/retry` | 加工失败后重试 |
 | `GET /records/{record_id}/file` | 鉴权后返回原文件（文件下载，不套响应体） |
-| `POST /conversations`、`GET /conversations`、`GET /conversations/{conversation_id}` | 新建、列出、查看会话 |
+| `POST /conversations`、`GET /conversations`、`GET /conversations/{conversation_id}`、`GET /conversations/{conversation_id}/turns` | 新建、列出、查看会话，分页取历史轮次 |
 | `POST /conversations/{conversation_id}/messages` | 发送一条消息，返回 SSE 流（事件见 §4.4） |
+| `POST /conversations/{conversation_id}/turns/{turn_id}/cancel` | 停止生成：中止正在进行的一轮，该轮整轮不进入后续上下文 |
 | `GET /reminders`、`POST /reminders`、`PATCH /reminders/{reminder_id}`、`DELETE /reminders/{reminder_id}` | 提醒增删改查 |
 | `POST /reminders/{reminder_id}/complete`、`POST /reminders/{reminder_id}/snooze` | 完成、推迟 |
-| `GET /push-subscriptions/vapid-public-key`、`POST /push-subscriptions`、`DELETE /push-subscriptions/{subscription_id}`、`POST /push-subscriptions/test` | Web Push 订阅管理 |
+| `GET /push-subscriptions/vapid-public-key`、`POST /push-subscriptions`、`DELETE /push-subscriptions/{subscription_id}`、`POST /push-subscriptions/test`、`GET /push-subscriptions` | Web Push 订阅管理，列出已订阅设备 |
 | `POST /exports` | 导出全部数据（zip：Markdown + JSON + 原文件；文件下载） |
 | `GET /usage-stats` | 模型调用量和花费，`?month=2026-12` |
+| `GET /health/live`、`GET /health/ready` | 健康检查，免登录 |
 
 ### 4.3 录入流水线
 
@@ -320,7 +323,7 @@ DeepSeek 自动做前缀缓存，命中部分的价格只有未命中的 1/30 �
 
 #### 数据
 
-`reminders` 表核心字段：`title`、`note`、`next_fire_at`（timestamptz）、`rrule`（可空）、`timezone`、`status`（`active` / `fired` / `done` / `cancelled`）、`source`（`chat` / `capture` / `manual`）、`source_record_id`。
+`reminders` 表核心字段：`title`、`note`、`next_fire_at`（timestamptz）、`rrule`（可空）、`timezone`、`status`（`active` / `fired` / `done` / `cancelled` / `missed`）、`source`（`chat` / `capture` / `manual`）、`source_record_id`。
 
 状态流转：
 
@@ -358,7 +361,7 @@ active ──到点推送──► fired ──点完成──► done
 - Cookie：HttpOnly、Secure、SameSite=Lax；写操作额外校验自定义请求头，防 CSRF。
 - 登录失败限流（5 次/分钟）。
 - 上传文件存在 Docker 卷里，经鉴权接口下载，下载时设置 `Content-Disposition` 和 `X-Content-Type-Options: nosniff`。
-- 密钥（模型 API Key、JWT 密钥）只放 `.env`，不入库、不进镜像。
+- 模型服务的 API Key 只放 `.env`，不入库、不进镜像。JWT 签名密钥首次启动时生成并存入 `settings`，也可以用环境变量 `CICADA_JWT_SECRET` 覆盖（鉴权与安全文档）。
 
 ### 4.8 可观测与备份
 
@@ -822,6 +825,8 @@ Phase 0 完成后会先在你手机上跑一周，再根据实际使用调整 Ph
 ---
 
 ## 14. 下一步
+
+各模块的详细设计见 [详细设计索引](2026-12-07-detailed-design-index.md)，实现时以详细设计为准。
 
 方案确认后按以下顺序实现 Phase 0，每步都能单独验证：
 
