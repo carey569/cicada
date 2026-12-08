@@ -20,6 +20,7 @@ VOLC_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash
 ENV = {
     "DEEPSEEK_API_KEY": "sk-deepseek-test",
     "SILICONFLOW_API_KEY": "sk-silicon-test",
+    "VENUS_API_KEY": "sk-venus-test",
     "VOLC_ASR_API_KEY": "volc-test-key",
 }
 # 2026-12-07（周一）10:00 北京时间：DeepSeek 高峰

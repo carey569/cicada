@@ -519,7 +519,7 @@ class Embedder(Protocol):
 
     @property
     def model_id(self) -> str:
-        """模型 ID（写进 ``chunks.embed_model``），如 ``siliconflow/Qwen/Qwen3-Embedding-8B@1024``。"""
+        """模型 ID（写进 ``chunks.embed_model``），如 ``venus/qwen/text-embedding-v4@1024``。"""
         ...
 
     async def embed_documents(

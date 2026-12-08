@@ -115,7 +115,7 @@ vi .env
 | `CICADA_MODELS_CONFIG` | 保持 `config/models.yaml`（即仓库里的 `backend/config/models.yaml`）；还没拿到模型服务的密钥时，可以先填 `config/models.fake.yaml` 试运行（模拟回答，不联网，见第 3.4 节） | 有默认值 |
 | `CICADA_VAPID_SUBJECT` | `mailto:自己的邮箱` | 是 |
 | `DEEPSEEK_API_KEY` | DeepSeek 开放平台的 API Key | 是 |
-| `SILICONFLOW_API_KEY` | 硅基流动的 API Key（向量化用） | 是 |
+| `VENUS_API_KEY` | 讯飞 Venus 模型网关的 API Key（向量化用，模型 `qwen/text-embedding-v4`） | 是 |
 | `VOLC_ASR_API_KEY` | 火山引擎豆包语音「大模型录音文件识别（极速版）」的 API Key（新版控制台）；旧版控制台改填 `VOLC_ASR_APP_ID` 和 `VOLC_ASR_ACCESS_TOKEN` | 二选一 |
 | `BACKUP_*`、`DISK_ALERT_PERCENT` | 见第 6 节，先保持默认 | 否 |
 

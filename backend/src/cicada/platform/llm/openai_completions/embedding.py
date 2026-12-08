@@ -1,6 +1,6 @@
 """OpenAI 兼容的 ``/embeddings`` 调用（模型层详细设计 §7）。
 
-- 模型声明了 ``allowed_dimensions`` 时发送 ``dimensions``（硅基流动的 Qwen3-Embedding-8B 取 1024）。
+- 模型声明了 ``allowed_dimensions`` 时发送 ``dimensions``（例如 Venus 上的 qwen/text-embedding-v4、硅基流动的 Qwen3-Embedding-8B 都取 1024）。
 - Qwen3-Embedding 区分查询和文档：查询拼成 ``Instruct: {说明}\\nQuery:{文本}``，文档原样发送。
 - 分批、截断、维度检查在路由层做；这里一次请求一批，结果按响应里的 ``index`` 排序。
 """

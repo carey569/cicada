@@ -442,7 +442,7 @@ class EmbeddingModel:
 
     @property
     def info(self) -> ModelInfo:
-        """含 ``dimensions``；``info.embed_model_id`` 形如 ``siliconflow/Qwen/Qwen3-Embedding-8B@1024``。"""
+        """含 ``dimensions``；``info.embed_model_id`` 形如 ``venus/qwen/text-embedding-v4@1024``。"""
         return self._info
 
     def _prepare(self, text: str) -> str:

@@ -3,7 +3,7 @@
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
 - 最后更新：2026-12-07
-- 状态：评审中（v2：默认模型改为 DeepSeek，后期可自部署；agent 内核参考 DeepSeek Harness；语音转写改用火山引擎；worker 改为事件驱动；嵌入模型改为 Qwen3-Embedding；接口和代码结构对齐 docs/standards 下的规范）
+- 状态：评审中（v2：默认模型改为 DeepSeek，后期可自部署；agent 内核参考 DeepSeek Harness；语音转写改用火山引擎；worker 改为事件驱动；嵌入模型改为通义 text-embedding-v4（经讯飞 Venus）；接口和代码结构对齐 docs/standards 下的规范）
 - 范围：整体架构 + 六项能力设计 + 分阶段路线图；Phase 0（MVP）给到可直接开工的粒度
 - 外部事实核对日期：2026-12-07（DeepSeek API 文档、DeepSeek Harness 仓库）
 - 详细设计：各章落到实现粒度的设计见 [详细设计索引与共用约定](2026-12-07-detailed-design-index.md)
@@ -19,14 +19,14 @@
 | D1 | **模型适配层按协议划分，MVP 只实现 `openai-completions`**（OpenAI 兼容 Chat Completions），覆盖 DeepSeek 官方 API、后期自部署的 vLLM / SGLang，以及硅基流动、通义、Kimi、GLM 等；`anthropic-messages` 只留接口 | DeepSeek 官方和自部署走的都是 OpenAI 兼容协议，一个适配器就够；协议命名和 DeepSeek Harness 保持一致 | 用 LiteLLM，少写一些代码，但 DeepSeek 的思考模式、`reasoning_content` 回传这类细节要靠它跟进 |
 | D2 | **「记」和「问」分成两个入口** | 记录必须零延迟、零丢失，不能依赖一次 LLM 调用成功；问答需要多轮对话。两者混在一个框里靠意图识别，误判代价高（想记的被当问题回答，没存下来） | 单一输入框 + agent 判断意图 |
 | D3 | **PostgreSQL 一库多用**：结构化数据 + pgvector 向量 + 中文全文检索 + 任务队列；worker 由 `LISTEN/NOTIFY` + 截止时间唤醒，不轮询 | 单人使用，数据量在百万行以内；少一个 Redis/向量库，部署和备份都简单 | 引入 Redis + Celery、独立向量库 |
-| D4 | **默认全部用 DeepSeek，对话类角色统一用 `deepseek-flash`**：问答、录入加工、图片理解、反思都用它，靠思考开关和 effort 区分。语音转写用火山引擎豆包语音的「大模型录音文件识别（极速版）」。向量化 DeepSeek 不提供，用开源的 Qwen3-Embedding-8B，现在走硅基流动 API，自部署时最先换掉它 | 你指定；国内直连、价格低（模型调用估算每月 10–20 元，加上语音转写约 30–40 元，见 §12）；只有一个模型，自部署时只需部署一个对话模型（权重 MIT 协议开源），见 §5.4 | 问答质量不够时把 `agent` 角色改成 `deepseek-v4-pro`，只改配置 |
+| D4 | **默认全部用 DeepSeek，对话类角色统一用 `deepseek-flash`**：问答、录入加工、图片理解、反思都用它，靠思考开关和 effort 区分。语音转写用火山引擎豆包语音的「大模型录音文件识别（极速版）」。向量化 DeepSeek 不提供，用讯飞 Venus 模型网关上的通义 `qwen/text-embedding-v4`（Qwen3 系列，取 1024 维），自部署时最先换掉它 | 你指定；国内直连、价格低（模型调用估算每月 10–20 元，加上语音转写约 30–40 元，见 §12）；只有一个模型，自部署时只需部署一个对话模型（权重 MIT 协议开源），见 §5.4 | 问答质量不够时把 `agent` 角色改成 `deepseek-v4-pro`，只改配置 |
 | D5 | **从第一天就记录事件日志**（MVP 不实现自进化，但把原料攒起来） | 自进化需要历史数据，晚开始记录就要从零积累 | 等进化功能上线再开始记录 |
 | D6 | **agent 内核参考 DeepSeek Harness（DSH）的设计，用 Python 自己实现，不直接运行 DSH** | DSH 是 TypeScript/Node 运行时，Python SDK 只是起一个子进程、通过 JSON-RPC 调用它，自定义工具要写成 TypeScript 插件；它面向编程场景（shell、文件、沙箱），会话存在本地 JSONL，并且处于开发者预览，README 明确说会有不兼容变更。我们的工具全是读写自家数据库的业务工具，借鉴它的设计比把它嵌进来划算。具体借鉴了什么见 §4.4 | 直接用 DSH 做运行时，业务工具写成 TypeScript 插件 |
 
 需要你准备的：
 
-1. **服务器和域名**：用你已有的大陆服务器和已备案的域名。Web Push 和 PWA 都要求 HTTPS，Caddy 会自动申请证书。DeepSeek、火山引擎、硅基流动都在国内，服务器直连即可。两点注意：Docker Hub 在大陆拉不动，部署前要配镜像加速（部署文档 §7.1）；安卓手机的 Web Push 要经过 Google 的推送服务 FCM，在大陆收不到，iPhone 走苹果的推送服务，可以正常收到。你用 iPhone 接收提醒，所以 Phase 0 不做备用提醒渠道；以后换安卓手机时再加（见 §13）。服务器为 2 核 4G 以上，80/443 端口空闲，由 Caddy 直接对外。
-2. **DeepSeek API Key**；**硅基流动 API Key**（只用于向量化，自部署嵌入模型后就不需要了）。都是国内直连，服务器不需要代理。
+1. **服务器和域名**：用你已有的大陆服务器和已备案的域名。Web Push 和 PWA 都要求 HTTPS，Caddy 会自动申请证书。DeepSeek、火山引擎、讯飞 Venus 都在国内，服务器直连即可。两点注意：Docker Hub 在大陆拉不动，部署前要配镜像加速（部署文档 §7.1）；安卓手机的 Web Push 要经过 Google 的推送服务 FCM，在大陆收不到，iPhone 走苹果的推送服务，可以正常收到。你用 iPhone 接收提醒，所以 Phase 0 不做备用提醒渠道；以后换安卓手机时再加（见 §13）。服务器为 2 核 4G 以上，80/443 端口空闲，由 Caddy 直接对外。
+2. **DeepSeek API Key**；**讯飞 Venus API Key**（只用于向量化，自部署嵌入模型后就不需要了）。都是国内直连，服务器不需要代理。
 3. **火山引擎账号**：在豆包语音控制台开通「大模型录音文件识别（极速版）」，资源 ID `volc.bigasr.auc_turbo`，拿到 API Key（新版控制台）或 APP ID + Access Token（旧版控制台）。
 
 ---
@@ -86,7 +86,7 @@ flowchart LR
     subgraph LLM["模型服务（OpenAI 兼容协议，可切换）"]
         DS["DeepSeek 官方 API<br/>（默认）"]
         Self["自部署<br/>vLLM / SGLang / TEI（后期）"]
-        Other["其它兼容服务<br/>硅基流动 / 通义 / Kimi…"]
+        Other["其它兼容服务<br/>讯飞 Venus / 硅基流动 / 通义 / Kimi…"]
     end
 
     PWA -->|HTTPS| Caddy --> API
@@ -435,7 +435,7 @@ loop:
 | `fast` | 录入加工、提醒意图识别；Phase 1 的记忆抽取、对话压缩 | `deepseek-flash`，思考关 |
 | `vision` | 图片理解与 OCR、扫描 PDF | `deepseek-flash`（DeepSeek 目前只有它支持图片输入） |
 | `reflect` | Phase 1+ 的反思、画像汇总、技能生成（后台批量，不在乎延迟） | `deepseek-flash`，思考开，effort `max`，排在非高峰时段跑 |
-| `embedding` | 向量化 | `Qwen/Qwen3-Embedding-8B`（取 1024 维），走硅基流动 API。DeepSeek 不提供嵌入接口 |
+| `embedding` | 向量化 | `qwen/text-embedding-v4`（Qwen3 系列文本向量模型，取 1024 维），走讯飞 Venus 模型网关（OpenAI 兼容）。DeepSeek 不提供嵌入接口 |
 | `asr` | 语音转写 | 火山引擎豆包语音「大模型录音文件识别（极速版）」 |
 
 对话类角色默认都是 `deepseek-flash`，差别只在思考开关和 effort。之所以仍然分成四个角色，是为了以后能单独调整，比如只把 `agent` 升级到 `deepseek-v4-pro`，或只把 `fast` 换成本地小模型。
@@ -458,10 +458,10 @@ providers:
     api_key: ${VOLC_ASR_API_KEY}             # 新版控制台：只需 X-Api-Key
     # app_key: ${VOLC_ASR_APP_ID}            # 旧版控制台：改用 APP ID + Access Token
     # access_key: ${VOLC_ASR_ACCESS_TOKEN}
-  siliconflow:
+  venus:                       # 讯飞 Venus 模型网关
     api: openai-completions
-    base_url: https://api.siliconflow.cn/v1
-    api_key: ${SILICONFLOW_API_KEY}
+    base_url: https://venus.xfinfr.com/v1
+    api_key: ${VENUS_API_KEY}
   # 后期自部署：新增 provider，再把角色指过去即可
   # local-llm:   { api: openai-completions, base_url: http://vllm:8000/v1 }
   # local-embed: { api: openai-completions, base_url: http://embed:8000/v1 }
@@ -471,7 +471,7 @@ roles:
   fast:      { provider: deepseek,    model: deepseek-flash,  thinking: false }
   vision:    { provider: deepseek,    model: deepseek-flash,  thinking: false }
   reflect:   { provider: deepseek,    model: deepseek-flash,  thinking: true,  effort: max }
-  embedding: { provider: siliconflow, model: Qwen/Qwen3-Embedding-8B, dimensions: 1024,
+  embedding: { provider: venus,       model: qwen/text-embedding-v4, dimensions: 1024,
                query_instruction: "Given a question, retrieve the user's notes that answer it" }
   asr:       { provider: volcengine-asr, model: bigmodel }
 ```
@@ -521,7 +521,7 @@ class TranscriptionProvider(Protocol):
 
 | 组件 | 自部署方案 | 资源需求（量级） | 建议顺序 |
 |---|---|---|---|
-| 嵌入 | 有 GPU：同一个 Qwen3-Embedding-8B 用 vLLM 部署，向量不用重算；只有 CPU：换 Qwen3-Embedding-0.6B（1024 维），跑一次 `cicada reindex`。都提供 OpenAI 兼容的 `/v1/embeddings` | 8B 半精度约需 16 GB 显存；0.6B 用 CPU 就能跑 | 第一步：最便宜，你的全部记录都会过嵌入模型，自部署后这部分数据不出服务器 |
+| 嵌入 | 有 GPU：开源的 Qwen3-Embedding-4B / 8B 用 vLLM 部署；只有 CPU：Qwen3-Embedding-0.6B（1024 维）。换模型后跑一次 `cicada reindex`。都提供 OpenAI 兼容的 `/v1/embeddings` | 8B 半精度约需 16 GB 显存；0.6B 用 CPU 就能跑 | 第一步：最便宜，你的全部记录都会过嵌入模型，自部署后这部分数据不出服务器 |
 | 语音 | SenseVoice-Small / FunASR，加一个 `openai-transcriptions` 适配器 | CPU 能跑 | 第二步 |
 | 对话模型 | `deepseek-flash` 目前对应 DeepSeek-V4.1-Flash，权重已开源（MIT 协议），用 vLLM / SGLang 部署 | V4.1-Flash 主干约 552B 参数（每 token 激活 8–16B），支持图片；退一步可部署纯文本的 V4-Flash（284B，激活 13B），图片理解另找视觉模型。都需要多卡 GPU 服务器 | 最后：单人使用 API 每月十几元，自部署主要为隐私。部署前确认推理框架支持 V4 的提示编码（官方权重不带 Jinja 聊天模板）、思考和工具调用解析 |
 
@@ -799,7 +799,7 @@ Phase 0 完成后会先在你手机上跑一周，再根据实际使用调整 Ph
 | 问答（每轮约 2 步，大部分输入命中缓存，输出含思考内容） | 约 6–12 元 |
 | 录入加工 + 图片理解（每张图最多按 384 token 计） | 约 3–6 元 |
 | 语音转写（火山引擎极速版，按量 4.5 元 / 小时音频；按每天 10 分钟语音估算） | 约 20 元 |
-| 向量化（硅基流动 Qwen3-Embedding-8B，约 0.04 美元 / 百万 token） | 不到 1 元 |
+| 向量化（讯飞 Venus 上的 qwen/text-embedding-v4，0.5 元 / 百万 token） | 不到 1 元 |
 | 云服务器（2 核 4 GB 即可） | 按你现有的 |
 
 合计每月约 30–40 元，用量翻倍费用大致翻倍。语音转写反而是最大的一项，和你录多少直接相关；想省可以换成火山引擎的「豆包录音文件识别模型 2.0 标准版」（资源 ID `volc.seedasr.auc`，按量约 0.8 元 / 小时），代价是要改成先提交、过几秒再查结果的异步调用；查结果用延迟任务实现（§4.9），只在有转写任务时才会发生。价格取自火山引擎价目页（2026-11-23 更新），极速版列在「历史模型价格」下，开通时以控制台显示为准。如果把 `agent` 升级成 `deepseek-v4-pro`，问答部分大约变成 4 倍。Phase 1 后的每日反思排在非高峰时段，增加不多。

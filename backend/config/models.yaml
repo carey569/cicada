@@ -24,19 +24,34 @@ providers:
         max_output_tokens: 384000
         pricing: deepseek-v4-pro
 
-  siliconflow:
+  venus:                            # 讯飞 Venus 模型网关（OpenAI 兼容协议）；嵌入用它调通义 text-embedding-v4
     api: openai-completions
-    base_url: https://api.siliconflow.cn/v1
-    api_key: ${SILICONFLOW_API_KEY}
+    base_url: https://venus.xfinfr.com/v1
+    api_key: ${VENUS_API_KEY}
     max_concurrency: 4
     models:
-      Qwen/Qwen3-Embedding-8B:
+      qwen/text-embedding-v4:       # Qwen3 系列文本向量模型（4B），Matryoshka 可变维度 64–2048
         capabilities: { embedding: true }
         embedding:
-          allowed_dimensions: [64, 128, 256, 512, 768, 1024, 1536, 2048, 2560, 4096]
-          max_input_tokens: 32768
-          batch_size: 16
-        pricing: qwen3-embedding-8b
+          allowed_dimensions: [64, 128, 256, 512, 768, 1024, 1536, 2048]
+          max_input_tokens: 8192
+          batch_size: 10
+        pricing: qwen-text-embedding-v4
+
+  # 备选：硅基流动的 Qwen3-Embedding-8B。换嵌入模型后要执行 cicada reindex 重算全部向量。
+  # siliconflow:
+  #   api: openai-completions
+  #   base_url: https://api.siliconflow.cn/v1
+  #   api_key: ${SILICONFLOW_API_KEY}
+  #   max_concurrency: 4
+  #   models:
+  #     Qwen/Qwen3-Embedding-8B:
+  #       capabilities: { embedding: true }
+  #       embedding:
+  #         allowed_dimensions: [64, 128, 256, 512, 768, 1024, 1536, 2048, 2560, 4096]
+  #         max_input_tokens: 32768
+  #         batch_size: 16
+  #       pricing: qwen3-embedding-8b
 
   volcengine-asr:
     api: volcengine-asr
@@ -60,7 +75,7 @@ roles:
   fast:      { provider: deepseek, model: deepseek-flash, thinking: false, max_output_tokens: 4096 }
   vision:    { provider: deepseek, model: deepseek-flash, thinking: false, max_output_tokens: 4096 }
   reflect:   { provider: deepseek, model: deepseek-flash, thinking: true,  effort: max,  max_output_tokens: 16384, timeout_s: 300 }
-  embedding: { provider: siliconflow, model: Qwen/Qwen3-Embedding-8B, dimensions: 1024,
+  embedding: { provider: venus, model: qwen/text-embedding-v4, dimensions: 1024,
                query_instruction: "Given a question, retrieve the user's notes that answer it" }
   asr:       { provider: volcengine-asr, model: bigmodel, enable_itn: true, enable_punc: true }
 
@@ -83,9 +98,12 @@ pricing:
       schedule: deepseek
       off_peak: { input_cache_hit: 0.15, input_cache_miss: 4.5, output: 13.5 }
       peak:     { input_cache_hit: 0.30, input_cache_miss: 9,   output: 27 }
-    qwen3-embedding-8b:
+    qwen-text-embedding-v4:
       unit: per_million_tokens
-      flat: { input: 0.29 }         # 约 0.04 美元，开通时按硅基流动价目页核对
+      flat: { input: 0.5 }          # Venus 公开价目（2026-12-08）：0.5 元/百万 token
+    qwen3-embedding-8b:             # 备选（硅基流动）
+      unit: per_million_tokens
+      flat: { input: 0.29 }
     volc-asr-flash:
       unit: per_audio_hour
       flat: { audio_hour: 4.5 }     # 按量价，开通时按火山引擎控制台核对

@@ -27,7 +27,8 @@ def test_production_config_loads_with_keys() -> None:
     assert config.roles.agent.thinking is True
     assert config.roles.agent.effort == "high"
     assert config.roles.fast.thinking is False
-    assert config.roles.embedding.model == "Qwen/Qwen3-Embedding-8B"
+    assert config.roles.embedding.provider == "venus"
+    assert config.roles.embedding.model == "qwen/text-embedding-v4"
     assert config.roles.embedding.dimensions == 1024
     assert config.roles.asr.provider == "volcengine-asr"
     deepseek = config.providers["deepseek"]
@@ -195,7 +196,7 @@ def test_peak_window_order_is_validated() -> None:
 def test_volcengine_old_console_keys_from_env_with_production_config() -> None:
     env = {
         "DEEPSEEK_API_KEY": "a",
-        "SILICONFLOW_API_KEY": "b",
+        "VENUS_API_KEY": "b",
         "VOLC_ASR_APP_ID": "app",
         "VOLC_ASR_ACCESS_TOKEN": "token",
     }
@@ -208,7 +209,7 @@ def test_volcengine_old_console_keys_from_env_with_production_config() -> None:
 
 
 def test_volcengine_without_any_keys_fails_with_hint() -> None:
-    env = {"DEEPSEEK_API_KEY": "a", "SILICONFLOW_API_KEY": "b"}
+    env = {"DEEPSEEK_API_KEY": "a", "VENUS_API_KEY": "b"}
     with pytest.raises(ModelsConfigError, match="二选一"):
         load_models_config(BACKEND / "config" / "models.yaml", env)
 

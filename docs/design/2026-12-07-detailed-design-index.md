@@ -128,7 +128,7 @@ Phase 1+ 的任务类型由对应文档定义，同样遵守这个格式。
 
 ### 4.4 配置
 
-- 环境变量统一前缀 `CICADA_`（例如 `CICADA_DATABASE_URL`、`CICADA_DATA_DIR`、对外地址 `CICADA_PUBLIC_ORIGIN`）。平台层的 `Settings` 声明全部变量，各领域的变量按领域分组；`.env.example` 的完整清单以部署文档第 6 节为准。模型服务的密钥沿用各家习惯名（`DEEPSEEK_API_KEY`、`SILICONFLOW_API_KEY`、`VOLC_ASR_API_KEY`），在 `models.yaml` 里引用。
+- 环境变量统一前缀 `CICADA_`（例如 `CICADA_DATABASE_URL`、`CICADA_DATA_DIR`、对外地址 `CICADA_PUBLIC_ORIGIN`）。平台层的 `Settings` 声明全部变量，各领域的变量按领域分组；`.env.example` 的完整清单以部署文档第 6 节为准。模型服务的密钥沿用各家习惯名（`DEEPSEEK_API_KEY`、`VENUS_API_KEY`、`VOLC_ASR_API_KEY`），在 `models.yaml` 里引用。
 - 模型配置只在 `backend/config/models.yaml`，格式见总方案 §5.2。
 
 ---
@@ -220,7 +220,7 @@ notifications 发出的 Web Push 载荷（JSON），由提醒与推送文档负�
 
 ## 8. 模型角色
 
-沿用总方案 §5.1：对话类角色 `agent`、`fast`、`vision`、`reflect` 默认都是 `deepseek-flash`（思考开关和 effort 不同），`embedding` 是 `Qwen/Qwen3-Embedding-8B`（1024 维），`asr` 是火山引擎「大模型录音文件识别（极速版）」。详细设计里只写角色，不写死模型名（配置示例除外）。
+沿用总方案 §5.1：对话类角色 `agent`、`fast`、`vision`、`reflect` 默认都是 `deepseek-flash`（思考开关和 effort 不同），`embedding` 是讯飞 Venus 上的 `qwen/text-embedding-v4`（1024 维），`asr` 是火山引擎「大模型录音文件识别（极速版）」。详细设计里只写角色，不写死模型名（配置示例除外）。
 
 ---
 
