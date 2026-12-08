@@ -321,19 +321,59 @@ class FileStore(Protocol):
 # ---------------------------------------------------------------------------
 
 
+AudioFormat = Literal["ogg_opus", "mp3", "wav"]
+"""转码后的音频格式（``ogg_opus`` 是 Ogg 封装的 Opus）。"""
+
+
 @dataclass(frozen=True)
-class TranscodedAudio:
-    """转码后的 Ogg Opus（16 kHz 单声道）和时长。"""
+class AudioRequirements:
+    """语音转写服务对输入音频的要求（来自 ASR 模型的配置）。"""
+
+    formats: tuple[AudioFormat, ...]
+    """支持的格式，按优先顺序；转码时取第一个转码器也能产出的。"""
+    segment_seconds: int | None = None
+    """更长的音频切成不超过这么长的段，逐段转写后拼接；None 表示不切。"""
+
+
+@dataclass(frozen=True)
+class AudioSegment:
+    """转码后的一段音频。"""
 
     data: bytes
+    start_ms: int
+    """这一段在整段录音里的起点。"""
+    duration_ms: int | None
+    """读不到时为 None。"""
+
+
+@dataclass(frozen=True)
+class TranscodedAudio:
+    """转码结果（16 kHz 单声道）：一段，或按时长切开的几段。"""
+
+    format: AudioFormat
+    segments: tuple[AudioSegment, ...]
     duration_seconds: float | None
+    """整段的时长；读不到时为 None。"""
 
 
 class AudioTranscoder(Protocol):
     """ffmpeg 转码。"""
 
-    async def to_ogg_opus(self, src: Path, *, max_seconds: int) -> TranscodedAudio:
-        """转成 16 kHz 单声道 Ogg Opus，最多处理 ``max_seconds`` 秒。
+    @property
+    def formats(self) -> tuple[AudioFormat, ...]:
+        """能产出的格式。"""
+        ...
+
+    async def transcode(
+        self,
+        src: Path,
+        *,
+        fmt: AudioFormat,
+        max_seconds: int,
+        segment_seconds: int | None = None,
+    ) -> TranscodedAudio:
+        """转成 16 kHz 单声道的 ``fmt``，最多处理 ``max_seconds`` 秒；时长超过 ``segment_seconds``
+        时切成不超过这么长的几段。
 
         Raises:
             PermanentProcessingError: 解码失败（``UNSUPPORTED_MEDIA_TYPE``）。
@@ -364,8 +404,26 @@ class Transcript:
 class Transcriber(Protocol):
     """语音转写（``asr`` 角色）。"""
 
-    async def transcribe(self, audio: bytes, mime: str, *, record_id: RecordId) -> Transcript:
-        """转写 Ogg Opus 音频。
+    @property
+    def requirements(self) -> AudioRequirements:
+        """对输入音频的要求（格式、切段长度）。"""
+        ...
+
+    async def transcribe(
+        self,
+        audio: bytes,
+        fmt: AudioFormat,
+        *,
+        record_id: RecordId,
+        duration_ms: int | None = None,
+    ) -> Transcript:
+        """转写一段音频（``fmt`` 取自 ``requirements.formats``）。
+
+        Args:
+            audio: 转码后的音频。
+            fmt: 音频格式。
+            record_id: 记账用。
+            duration_ms: 这一段的时长（转写服务不返回时长时用它）。
 
         Raises:
             TransientProcessingError: 服务暂时不可用。

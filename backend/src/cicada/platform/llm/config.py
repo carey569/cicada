@@ -11,10 +11,11 @@ from dataclasses import dataclass, field
 from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
+from dotenv import dotenv_values
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -28,7 +29,7 @@ from pydantic import (
 from cicada.platform.llm.errors import ModelsConfigError
 from cicada.platform.llm.types import CHAT_ROLES, ModelCapabilities
 
-ApiName = Literal["openai-completions", "volcengine-asr", "fake"]
+ApiName = Literal["openai-completions", "openai-chat-audio", "volcengine-asr", "fake"]
 ThinkingStyle = Literal["deepseek", "none"]
 Effort = Literal["low", "high", "max"]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -39,6 +40,8 @@ REQUIRED_EMBEDDING_DIMENSIONS = 1024
 
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _VOLC_CREDENTIAL_FIELDS = ("api_key", "app_key", "access_key")
+CHAT_AUDIO_FORMATS: frozenset[str] = frozenset({"wav", "mp3"})
+"""``openai-chat-audio`` 的 ``input_audio.format`` 只有这两种（火山方舟实测 ogg 返回 400）。"""
 
 
 class _ConfigModel(BaseModel):
@@ -80,9 +83,20 @@ class EmbeddingSpec(_ConfigModel):
 class AsrSpec(_ConfigModel):
     """语音模型的输入限制。"""
 
-    formats: list[Literal["ogg_opus", "wav", "mp3"]]
+    formats: list[Literal["ogg_opus", "wav", "mp3"]] = Field(min_length=1)
+    """支持的格式，按优先顺序：records 转码成第一个 ffmpeg 能产出的格式。"""
     max_seconds: int = Field(ge=1)
+    """单次请求的音频时长上限。"""
     max_bytes: int = Field(ge=1)
+    """单次请求的音频大小上限。"""
+    segment_seconds: int | None = Field(default=None, ge=1)
+    """更长的音频由 records 切成不超过这么长的段逐段转写；不填表示不切。"""
+
+    @model_validator(mode="after")
+    def _check_segment(self) -> Self:
+        if self.segment_seconds is not None and self.segment_seconds > self.max_seconds:
+            raise ValueError("segment_seconds 不能超过 max_seconds")
+        return self
 
 
 class ModelSpec(_ConfigModel):
@@ -119,6 +133,9 @@ class ProviderConfig(_ConfigModel):
     max_concurrency: int = Field(default=8, ge=1)
     max_retries: int = Field(default=2, ge=0)
     proxy: str | None = None
+    extra_body: dict[str, Any] | None = None
+    """仅 openai-chat-audio：原样合并进请求体的字段，例如火山方舟关闭思考用
+    ``{thinking: {type: disabled}}``。"""
     models: dict[str, ModelSpec]
 
 
@@ -151,7 +168,9 @@ class AsrRoleConfig(_ConfigModel):
     provider: str
     model: str = "bigmodel"
     enable_itn: bool = True
+    """数字、时间等写成阿拉伯数字（火山引擎是请求参数，openai-chat-audio 写进转写指令）。"""
     enable_punc: bool = True
+    """加标点（同上）。"""
 
 
 class Roles(_ConfigModel):
@@ -329,12 +348,21 @@ def _check_asr_role(config: ModelsConfig) -> list[str]:
         return [f"roles.asr: 模型 {role.model!r} 没有在 providers.{role.provider} 里声明"]
     problems: list[str] = []
     where = f"roles.asr（{role.provider}/{role.model}）"
-    if provider.api not in ("volcengine-asr", "fake"):
-        problems.append(f"{where}: 语音角色的 provider 必须是 volcengine-asr，实际 {provider.api}")
+    if provider.api not in ("volcengine-asr", "openai-chat-audio", "fake"):
+        problems.append(
+            f"{where}: 语音角色的 provider 必须是 volcengine-asr 或 openai-chat-audio，"
+            f"实际 {provider.api}"
+        )
     if not spec.capabilities.asr:
         problems.append(f"{where}: 模型没有 asr 能力")
     if spec.asr is None:
         problems.append(f"{where}: 模型缺少 asr 输入限制（formats、max_seconds、max_bytes）")
+    elif provider.api == "openai-chat-audio":
+        unsupported = [f for f in spec.asr.formats if f not in CHAT_AUDIO_FORMATS]
+        if unsupported:
+            problems.append(
+                f"{where}: openai-chat-audio 只支持 wav、mp3，formats 里有 {', '.join(unsupported)}"
+            )
     if provider.api == "volcengine-asr":
         has_new = provider.api_key is not None
         has_any_old = provider.app_key is not None or provider.access_key is not None
@@ -382,6 +410,9 @@ def reference_problems(config: ModelsConfig) -> list[str]:
         problems += _check_chat_role(config, role_name, getattr(config.roles, role_name))
     problems += _check_embedding_role(config)
     problems += _check_asr_role(config)
+    for name, declared in config.providers.items():
+        if declared.extra_body is not None and declared.api != "openai-chat-audio":
+            problems.append(f"providers.{name}: extra_body 只用于 openai-chat-audio")
     for name in sorted(config.roles.referenced_providers()):
         provider = config.providers.get(name)
         if provider is not None and provider.api != "fake" and provider.base_url is None:
@@ -518,4 +549,17 @@ def load_models_config(path: Path, environ: Mapping[str, str] | None = None) -> 
         raw = yaml.safe_load(text)
     except yaml.YAMLError as err:
         raise ModelsConfigError([f"YAML 格式错误：{err}"], path=str(path)) from err
-    return parse_models_config(raw, environ, path=str(path))
+    return parse_models_config(
+        raw, environ if environ is not None else process_environ(), path=str(path)
+    )
+
+
+def process_environ(dotenv_path: Path = Path(".env")) -> dict[str, str]:
+    """``${VAR}`` 的取值来源：进程环境变量，加上工作目录下 ``.env`` 里的值（本地开发用）。
+
+    和 ``Settings`` 读取 ``.env`` 的规则一致：同名时进程环境变量优先；生产环境由 Compose 注入环境变量、
+    没有 ``.env`` 文件，结果就是进程环境变量。
+    """
+    values = {k: v for k, v in dotenv_values(dotenv_path).items() if v is not None}
+    values.update(os.environ)
+    return values

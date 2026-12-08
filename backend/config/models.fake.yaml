@@ -17,9 +17,9 @@ providers:
         capabilities: { embedding: true }
         embedding: { allowed_dimensions: [1024], batch_size: 16 }
         pricing: fake-embedding
-      fake-asr:
+      fake-asr:                     # 格式和切段与生产的火山方舟一致：转码成 mp3，超过 5 分钟切段
         capabilities: { asr: true }
-        asr: { formats: [ogg_opus, wav, mp3], max_seconds: 7200, max_bytes: 104857600 }
+        asr: { formats: [mp3, wav, ogg_opus], max_seconds: 1200, max_bytes: 104857600, segment_seconds: 300 }
         pricing: fake-asr
 
 roles:

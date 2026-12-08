@@ -17,7 +17,7 @@
 |---|---|---|---|
 | [平台层](2026-12-07-platform-detailed-design.md) | §2、§4.8、§4.9、§6.3 | `platform/`：配置、日志、统一响应、数据库与迁移、任务队列、worker 唤醒、事件日志、文件存储、可观测 | Phase 0 |
 | [鉴权与安全](2026-12-07-identity-security-detailed-design.md) | §1.3、§4.7、§13 | `identity` 领域；CSRF、限流、SSRF、提示注入、文件下载安全 | Phase 0 |
-| [模型层](2026-12-07-model-layer-detailed-design.md) | §5 | `platform/llm`：角色路由、openai-completions、volcengine-asr、嵌入、用量计费、能力声明 | Phase 0 |
+| [模型层](2026-12-07-model-layer-detailed-design.md) | §5 | `platform/llm`：角色路由、openai-completions、openai-chat-audio（语音转写）、volcengine-asr（备选）、嵌入、用量计费、能力声明 | Phase 0 |
 | [记录与检索](2026-12-07-records-detailed-design.md) | §3、§4.3、§4.6 | `records` 领域：录入、加工流水线、分块、向量化、混合检索 | Phase 0 |
 | [问答 agent](2026-12-07-assistant-agent-detailed-design.md) | §4.4 | `assistant` 领域：会话日志、agent 循环、钩子、工具、提示词、SSE | Phase 0 |
 | [提醒与推送](2026-12-07-reminders-notifications-detailed-design.md) | §4.5 | `reminders`、`notifications` 领域 | Phase 0 |
@@ -128,7 +128,7 @@ Phase 1+ 的任务类型由对应文档定义，同样遵守这个格式。
 
 ### 4.4 配置
 
-- 环境变量统一前缀 `CICADA_`（例如 `CICADA_DATABASE_URL`、`CICADA_DATA_DIR`、对外地址 `CICADA_PUBLIC_ORIGIN`）。平台层的 `Settings` 声明全部变量，各领域的变量按领域分组；`.env.example` 的完整清单以部署文档第 6 节为准。模型服务的密钥沿用各家习惯名（`DEEPSEEK_API_KEY`、`VENUS_API_KEY`、`VOLC_ASR_API_KEY`），在 `models.yaml` 里引用。
+- 环境变量统一前缀 `CICADA_`（例如 `CICADA_DATABASE_URL`、`CICADA_DATA_DIR`、对外地址 `CICADA_PUBLIC_ORIGIN`）。平台层的 `Settings` 声明全部变量，各领域的变量按领域分组；`.env.example` 的完整清单以部署文档第 6 节为准。模型服务的密钥沿用各家习惯名（`DEEPSEEK_API_KEY`、`VENUS_API_KEY`、`ARK_API_KEY`；备选的火山引擎极速版用 `VOLC_ASR_API_KEY`），在 `models.yaml` 里引用。
 - 模型配置只在 `backend/config/models.yaml`，格式见总方案 §5.2。
 
 ---
@@ -220,7 +220,7 @@ notifications 发出的 Web Push 载荷（JSON），由提醒与推送文档负�
 
 ## 8. 模型角色
 
-沿用总方案 §5.1：对话类角色 `agent`、`fast`、`vision`、`reflect` 默认都是 `deepseek-flash`（思考开关和 effort 不同），`embedding` 是讯飞 Venus 上的 `qwen/text-embedding-v4`（1024 维），`asr` 是火山引擎「大模型录音文件识别（极速版）」。详细设计里只写角色，不写死模型名（配置示例除外）。
+沿用总方案 §5.1：对话类角色 `agent`、`fast`、`vision`、`reflect` 默认都是 `deepseek-flash`（思考开关和 effort 不同），`embedding` 是讯飞 Venus 上的 `qwen/text-embedding-v4`（1024 维），`asr` 是火山方舟上的 `doubao-seed-2-0-mini-260428`（2026-12-08 起，用 Chat Completions 的 `input_audio` 转写，按 token 计费；火山引擎「大模型录音文件识别（极速版）」保留为备选，模型层和记录的详细设计里关于极速版的描述仍然有效）。详细设计里只写角色，不写死模型名（配置示例除外）。
 
 ---
 

@@ -1,4 +1,4 @@
-"""模型层测试的共用构造：DeepSeek / 硅基流动 / 火山引擎的配置、不真正等待的重试、SSE 响应体。"""
+"""模型层测试的共用构造：DeepSeek / 硅基流动 / 火山引擎 / 火山方舟的配置、不真正等待的重试、SSE 响应体。"""
 
 import json
 from collections.abc import AsyncIterator, Mapping
@@ -17,11 +17,14 @@ from tests.fakes import FakeClock
 DEEPSEEK = "https://api.deepseek.com"
 SILICONFLOW = "https://api.siliconflow.cn/v1"
 VOLC_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash"
+ARK = "https://ark.cn-beijing.volces.com/api/v3"
+ARK_MODEL = "doubao-seed-2-0-mini-260428"
 ENV = {
     "DEEPSEEK_API_KEY": "sk-deepseek-test",
     "SILICONFLOW_API_KEY": "sk-silicon-test",
     "VENUS_API_KEY": "sk-venus-test",
     "VOLC_ASR_API_KEY": "volc-test-key",
+    "ARK_API_KEY": "ark-test-key",
 }
 # 2026-12-07（周一）10:00 北京时间：DeepSeek 高峰
 PEAK_TIME = datetime(2026, 12, 7, 2, 0, tzinfo=UTC)
@@ -131,6 +134,39 @@ def raw_config(**overrides: Any) -> dict[str, Any]:
         },
     }
     config.update(overrides)
+    return config
+
+
+def ark_raw_config(**asr_spec: Any) -> dict[str, Any]:
+    """``raw_config()`` 加上火山方舟（``openai-chat-audio``），``asr`` 角色改用它。
+
+    ``asr_spec`` 覆盖模型的 ``asr`` 声明（默认 mp3 / wav、单次 1200 秒、1000 字节、切段 300 秒）。
+    """
+    config = raw_config()
+    config["providers"]["ark"] = {
+        "api": "openai-chat-audio",
+        "base_url": ARK,
+        "api_key": "${ARK_API_KEY}",
+        "extra_body": {"thinking": {"type": "disabled"}},
+        "models": {
+            ARK_MODEL: {
+                "capabilities": {"asr": True},
+                "asr": {
+                    "formats": ["mp3", "wav"],
+                    "max_seconds": 1200,
+                    "max_bytes": 1000,
+                    "segment_seconds": 300,
+                    **asr_spec,
+                },
+                "pricing": "ark-doubao-seed-2-0-mini",
+            }
+        },
+    }
+    config["pricing"]["tables"]["ark-doubao-seed-2-0-mini"] = {
+        "unit": "per_million_tokens",
+        "flat": {"input": 0.2, "output": 2},
+    }
+    config["roles"]["asr"] = {"provider": "ark", "model": ARK_MODEL}
     return config
 
 

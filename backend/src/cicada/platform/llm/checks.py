@@ -55,12 +55,18 @@ def check_chat_request(
 
 
 def check_audio_input(
-    audio: bytes, fmt: AudioFormat, spec: AsrSpec | None, *, provider: str, model: str
+    audio: bytes,
+    fmt: AudioFormat,
+    spec: AsrSpec | None,
+    *,
+    provider: str,
+    model: str,
+    duration_ms: int | None = None,
 ) -> None:
-    """检查音频格式和大小。
+    """检查音频格式、大小和时长（调用方给了时长才检查）。
 
     Raises:
-        AudioInputError: 空音频或超过大小上限。
+        AudioInputError: 空音频、超过大小或时长上限。
         AudioFormatError: 格式不在模型声明的 ``formats`` 里。
     """
     if not audio:
@@ -76,6 +82,12 @@ def check_audio_input(
     if len(audio) > spec.max_bytes:
         raise AudioInputError(
             f"音频 {len(audio)} 字节，超过上限 {spec.max_bytes} 字节",
+            provider=provider,
+            model=model,
+        )
+    if duration_ms is not None and duration_ms > spec.max_seconds * 1000:
+        raise AudioInputError(
+            f"音频 {duration_ms / 1000:.1f} 秒，超过单次上限 {spec.max_seconds} 秒",
             provider=provider,
             model=model,
         )

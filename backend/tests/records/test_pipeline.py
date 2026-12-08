@@ -275,7 +275,7 @@ async def test_audio_record_is_transcoded_and_transcribed(
         assert record["extras"]["audio"]["utterances"][0]["text"] == "明天早上八点去跑步。"
         assert [r["title"] for r in record["reminders"]] == ["去跑步"]  # 语音也能自动建提醒
         [(size, fmt)] = fake_asr(h.llm).calls
-        assert fmt == "ogg_opus"
+        assert fmt == "mp3"  # ASR 模型配置的第一个格式
         assert size > 0
 
 

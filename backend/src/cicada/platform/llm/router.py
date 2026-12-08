@@ -13,6 +13,7 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import aclosing
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -52,6 +53,7 @@ from cicada.platform.llm.structured import parse_output, retry_request, with_jso
 from cicada.platform.llm.types import (
     CHAT_ROLES,
     AudioFormat,
+    AudioInputSpec,
     CallContext,
     ChatEvent,
     ChatRequest,
@@ -542,22 +544,54 @@ class TranscriptionModel:
             model=config.model,
             capabilities=spec.capabilities.to_neutral(),
         )
+        limits = spec.asr
+        self._input_spec = (
+            AudioInputSpec(
+                formats=tuple(limits.formats),
+                max_seconds=limits.max_seconds,
+                max_bytes=limits.max_bytes,
+                segment_seconds=limits.segment_seconds,
+            )
+            if limits is not None
+            else AudioInputSpec(formats=("ogg_opus", "wav", "mp3"))
+        )
 
     @property
     def info(self) -> ModelInfo:
         """provider、模型名。"""
         return self._info
 
-    async def transcribe(self, audio: bytes, fmt: AudioFormat, ctx: CallContext) -> Transcript:
-        """转写一段音频（转码由调用方完成）。静音时返回空文本，不算失败。
+    @property
+    def input_spec(self) -> AudioInputSpec:
+        """模型对输入音频的要求：格式（按优先顺序）、单次上限、建议的切段长度。"""
+        return self._input_spec
+
+    async def transcribe(
+        self,
+        audio: bytes,
+        fmt: AudioFormat,
+        ctx: CallContext,
+        *,
+        duration_ms: int | None = None,
+    ) -> Transcript:
+        """转写一段音频（转码、切段由调用方完成）。静音时返回空文本，不算失败。
+
+        Args:
+            audio: 音频内容。
+            fmt: 音频格式，必须在 ``input_spec.formats`` 里。
+            ctx: 调用上下文（记账用）。
+            duration_ms: 调用方已知的音频时长（ffprobe 读出）。用来检查单次时长上限；服务商不返回
+                时长时（``openai-chat-audio``）也用它填结果的 ``duration_ms`` 和 ``llm_calls.audio_ms``。
 
         Raises:
-            AudioInputError: 空音频、超过大小上限。
+            AudioInputError: 空音频、超过大小或时长上限。
             AudioFormatError: 格式不支持（包括服务端判定的格式错误）。
             LLMError: 其它失败。
         """
         provider, model = self._config.provider, self._config.model
-        check_audio_input(audio, fmt, self._spec.asr, provider=provider, model=model)
+        check_audio_input(
+            audio, fmt, self._spec.asr, provider=provider, model=model, duration_ms=duration_ms
+        )
         async with self._semaphore:
             started_at = self._ledger.clock.now()
             t0 = time.monotonic()
@@ -582,11 +616,14 @@ class TranscriptionModel:
                     self._ledger.call(**common, latency_ms=_ms_since(t0), error=err)
                 )
                 raise
+        if transcript.duration_ms <= 0 and duration_ms:
+            transcript = replace(transcript, duration_ms=duration_ms)
         await self._ledger.record(
             self._ledger.call(
                 **common,
                 latency_ms=_ms_since(t0),
-                audio_ms=transcript.duration_ms,
+                usage=transcript.usage,
+                audio_ms=transcript.duration_ms or None,
                 provider_request_id=transcript.provider_log_id,
             )
         )

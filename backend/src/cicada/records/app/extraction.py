@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ..domain.errors import RecordFileMissingError
@@ -9,12 +10,16 @@ from ..domain.model import ContentSource, Record, RecordKind, RecordWarning
 from .config import RecordsConfig
 from .errors import LinkFetchError, PermanentProcessingError, TransientProcessingError
 from .ports import (
+    AudioFormat,
+    AudioSegment,
     AudioTranscoder,
     DocumentParser,
     FileStore,
     ImageReader,
     ImageReading,
     Transcriber,
+    Transcript,
+    TranscriptSegment,
     WebFile,
     WebPageFetcher,
 )
@@ -51,6 +56,57 @@ def format_image_content(reading: ImageReading) -> str:
 
 def _visible_chars(text: str) -> int:
     return sum(1 for ch in text if not ch.isspace())
+
+
+def choose_audio_format(
+    wanted: Sequence[AudioFormat], available: Sequence[AudioFormat]
+) -> AudioFormat:
+    """转码目标：语音模型支持的格式里（按模型给的优先顺序）第一个转码器能产出的。
+
+    Raises:
+        PermanentProcessingError: 没有共同的格式（配置问题）。
+    """
+    for fmt in wanted:
+        if fmt in available:
+            return fmt
+    raise PermanentProcessingError(
+        "UNSUPPORTED_MEDIA_TYPE",
+        f"语音模型要求的格式（{', '.join(wanted) or '无'}）转码器都不支持",
+    )
+
+
+def merge_transcripts(parts: Sequence[tuple[AudioSegment, Transcript]]) -> Transcript:
+    """把逐段转写的结果拼成整段：正文按段换行拼接，分句时间加上段的起点。
+
+    转写服务不给分句时间戳时（例如火山方舟的对话模型），有文字的段记成一句，覆盖整段。
+    """
+    texts: list[str] = []
+    utterances: list[TranscriptSegment] = []
+    log_ids: list[str] = []
+    end_ms = 0
+    for segment, transcript in parts:
+        length = transcript.duration_ms or segment.duration_ms or 0
+        text = transcript.text.strip()
+        if text:
+            texts.append(text)
+        if transcript.utterances:
+            utterances += [
+                TranscriptSegment(
+                    segment.start_ms + u.start_ms, segment.start_ms + u.end_ms, u.text
+                )
+                for u in transcript.utterances
+            ]
+        elif text:
+            utterances.append(TranscriptSegment(segment.start_ms, segment.start_ms + length, text))
+        if transcript.log_id:
+            log_ids.append(transcript.log_id)
+        end_ms = max(end_ms, segment.start_ms + length)
+    return Transcript(
+        text="\n".join(texts),
+        duration_ms=end_ms,
+        utterances=tuple(utterances),
+        log_id=",".join(log_ids) or None,
+    )
 
 
 class ContentExtractor:
@@ -164,8 +220,12 @@ class ContentExtractor:
         assert record.id is not None  # noqa: S101  已保存的记录
         assert record.file_id is not None  # noqa: S101  语音记录一定有文件
         path = await self._files.local_path(record.file_id)
-        audio = await self._transcoder.to_ogg_opus(
-            path, max_seconds=self._config.audio_transcode_seconds
+        needs = self._transcriber.requirements
+        audio = await self._transcoder.transcode(
+            path,
+            fmt=choose_audio_format(needs.formats, self._transcoder.formats),
+            max_seconds=self._config.audio_transcode_seconds,
+            segment_seconds=needs.segment_seconds,
         )
         if (
             audio.duration_seconds is not None
@@ -173,9 +233,13 @@ class ContentExtractor:
         ):
             minutes = self._config.max_audio_seconds // 60
             raise PermanentProcessingError("AUDIO_TOO_LONG", f"录音超过 {minutes} 分钟")
-        transcript = await self._transcriber.transcribe(
-            audio.data, "audio/ogg", record_id=record.id
-        )
+        parts: list[tuple[AudioSegment, Transcript]] = []
+        for segment in audio.segments:  # 逐段串行：并发由转写适配器限制，段数最多四五段
+            result = await self._transcriber.transcribe(
+                segment.data, audio.format, record_id=record.id, duration_ms=segment.duration_ms
+            )
+            parts.append((segment, result))
+        transcript = merge_transcripts(parts)
         duration_ms = transcript.duration_ms or int((audio.duration_seconds or 0) * 1000)
         meta: dict[str, object] = {
             "asr": {

@@ -1,6 +1,7 @@
 """按 provider 的 ``api`` 创建适配器实例。
 
-同一个 provider 只建一个连接：``openai-completions`` 的对话和嵌入共用一个 ``AsyncOpenAI``；
+同一个 provider 只建一个连接：``openai-completions`` 的对话和嵌入共用一个 ``AsyncOpenAI``
+（``openai-chat-audio`` 的转写也用 ``AsyncOpenAI``）；
 ``fake`` 的对话、嵌入、转写各一个实例（测试里按 provider 取出来注入脚本）。
 """
 
@@ -15,6 +16,7 @@ from cicada.platform.llm.fake import (
     FakeEmbeddingProvider,
     FakeTranscriptionProvider,
 )
+from cicada.platform.llm.openai_chat_audio import OpenAIChatAudioASR
 from cicada.platform.llm.openai_completions.chat import OpenAICompletionsChat
 from cicada.platform.llm.openai_completions.client import create_openai_client
 from cicada.platform.llm.openai_completions.embedding import OpenAICompatEmbedding
@@ -77,4 +79,8 @@ class DefaultProviderFactory:
             return FakeTranscriptionProvider(name)
         if config.api == "volcengine-asr":
             return VolcengineFlashASR(name, config, retry=self._policy(config))
+        if config.api == "openai-chat-audio":
+            return OpenAIChatAudioASR(
+                name, config, self._client(name, config), retry=self._policy(config)
+            )
         raise ValueError(f"provider {name} 的 api {config.api} 不能用于语音转写")

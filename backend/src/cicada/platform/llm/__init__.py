@@ -32,6 +32,7 @@ from cicada.platform.llm.router import (
 from cicada.platform.llm.types import (
     AssistantMessage,
     AudioFormat,
+    AudioInputSpec,
     CallContext,
     ChatEvent,
     ChatRequest,
@@ -64,6 +65,7 @@ __all__ = [
     "AudioFormat",
     "AudioFormatError",
     "AudioInputError",
+    "AudioInputSpec",
     "BadRequestError",
     "CallContext",
     "CapabilityError",

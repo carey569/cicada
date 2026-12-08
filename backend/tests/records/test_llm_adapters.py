@@ -34,7 +34,7 @@ from cicada.records.adapters.llm.image_reader import VisionImageReader
 from cicada.records.adapters.llm.transcriber import RouterTranscriber
 from cicada.records.adapters.media.images import ImageDecodeError, to_model_jpeg
 from cicada.records.app.errors import PermanentProcessingError, TransientProcessingError
-from cicada.records.app.ports import EnrichmentRequest
+from cicada.records.app.ports import AudioRequirements, EnrichmentRequest
 from cicada.records.domain.model import RecordKind
 from tests.records.support import enrichment, intent, make_jpeg, make_png
 
@@ -214,6 +214,9 @@ async def test_embedder_uses_model_id_and_translates_errors(router: ModelRouter)
 
 async def test_transcriber_maps_transcript_and_errors(router: ModelRouter) -> None:
     transcriber = RouterTranscriber(router)
+    assert transcriber.requirements == AudioRequirements(
+        formats=("mp3", "wav", "ogg_opus"), segment_seconds=300
+    )
     fake_asr(router).script(
         [
             Transcript(
@@ -226,14 +229,27 @@ async def test_transcriber_maps_transcript_and_errors(router: ModelRouter) -> No
             ProviderUnavailableError("busy", provider="fake"),
         ]
     )
-    result = await transcriber.transcribe(b"ogg", "audio/ogg", record_id=9)
+    result = await transcriber.transcribe(b"mp3", "mp3", record_id=9, duration_ms=1530)
     assert result.text == "关闭透传。"
     assert result.utterances[0].start_ms == 450
     assert result.log_id == "log-1"
-    assert fake_asr(router).calls[0] == (3, "ogg_opus")
+    assert fake_asr(router).calls[0] == (3, "mp3")
     with pytest.raises(PermanentProcessingError) as caught:
-        await transcriber.transcribe(b"ogg", "audio/ogg", record_id=9)
+        await transcriber.transcribe(b"mp3", "mp3", record_id=9)
     assert caught.value.code == "UNSUPPORTED_MEDIA_TYPE"
     with pytest.raises(TransientProcessingError):
-        await transcriber.transcribe(b"ogg", "audio/ogg", record_id=9)
+        await transcriber.transcribe(b"mp3", "mp3", record_id=9)
     assert usage_of(router).calls[0].purpose == "records.transcribe"
+
+
+async def test_transcriber_fills_duration_and_rejects_too_long_segments(
+    router: ModelRouter,
+) -> None:
+    transcriber = RouterTranscriber(router)
+    fake_asr(router).script([Transcript(text="嗯", duration_ms=0)])
+    result = await transcriber.transcribe(b"mp3", "mp3", record_id=9, duration_ms=2400)
+    assert result.duration_ms == 2400  # 服务不给时长时用 ffprobe 读出的
+    assert usage_of(router).calls[-1].audio_ms == 2400
+    with pytest.raises(PermanentProcessingError) as caught:  # 超过模型声明的单次 1200 秒
+        await transcriber.transcribe(b"mp3", "mp3", record_id=9, duration_ms=1_300_000)
+    assert caught.value.code == "AUDIO_TOO_LONG"

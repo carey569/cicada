@@ -1,5 +1,6 @@
-"""正文提取的适配器（真实依赖）：PDF / DOCX / 纯文本解析、PDF 渲染、ffmpeg 转码、网页抓取。"""
+"""正文提取的适配器（真实依赖）：PDF / DOCX / 纯文本解析、PDF 渲染、ffmpeg 转码与切段、网页抓取。"""
 
+import asyncio
 import io
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -17,7 +18,7 @@ from cicada.records.app.errors import (
     PermanentProcessingError,
     TransientProcessingError,
 )
-from cicada.records.app.ports import StoredUpload, WebFile, WebPage
+from cicada.records.app.ports import AudioFormat, StoredUpload, WebFile, WebPage
 from tests.records.support import make_audio, make_docx, make_encrypted_pdf, make_pdf
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -74,29 +75,105 @@ async def test_plain_and_markdown_parse() -> None:
 # -- ffmpeg ----------------------------------------------------------------------
 
 
+async def probe_stream(path: Path) -> dict[str, str]:
+    """ffprobe 读第一条音轨的编码、采样率、声道数。"""
+    process = await asyncio.create_subprocess_exec(
+        "ffprobe",
+        "-v",
+        "error",
+        "-select_streams",
+        "a:0",
+        "-show_entries",
+        "stream=codec_name,sample_rate,channels",
+        "-of",
+        "default=noprint_wrappers=1",
+        str(path),
+        stdout=asyncio.subprocess.PIPE,
+    )
+    stdout, _ = await process.communicate()
+    return dict(line.split("=", 1) for line in stdout.decode().split())
+
+
+def is_mp3(data: bytes) -> bool:
+    """ID3 标签开头，或直接是 MPEG 音频帧（帧同步 11 位全 1）。"""
+    return data[:3] == b"ID3" or (data[0] == 0xFF and data[1] & 0xE0 == 0xE0)
+
+
 async def test_transcode_webm_to_ogg_opus(tmp_path: Path) -> None:
     source = tmp_path / "voice.webm"
     await make_audio(source, seconds=1.5)
     work = tmp_path / "tmp"
     transcoder = FfmpegTranscoder(work)
-    audio = await transcoder.to_ogg_opus(source, max_seconds=1260)
-    assert audio.data[:4] == b"OggS"
+    audio = await transcoder.transcode(source, fmt="ogg_opus", max_seconds=1260)
+    assert audio.format == "ogg_opus"
+    (segment,) = audio.segments
+    assert segment.data[:4] == b"OggS"
+    assert segment.start_ms == 0
     assert audio.duration_seconds is not None
     assert 1.0 < audio.duration_seconds < 2.5
+    assert segment.duration_ms == round(audio.duration_seconds * 1000)
     assert list(work.iterdir()) == []  # 临时文件已删除
+
+
+async def test_transcode_to_mp3_16k_mono(tmp_path: Path) -> None:
+    source = tmp_path / "voice.webm"
+    await make_audio(source, seconds=1.5)
+    transcoder = FfmpegTranscoder(tmp_path / "tmp")
+    assert transcoder.formats[0] == "mp3"
+    audio = await transcoder.transcode(source, fmt="mp3", max_seconds=1260, segment_seconds=300)
+    (segment,) = audio.segments
+    assert is_mp3(segment.data)
+    out = tmp_path / "out.mp3"
+    out.write_bytes(segment.data)
+    assert await probe_stream(out) == {"codec_name": "mp3", "sample_rate": "16000", "channels": "1"}
+    assert len(segment.data) < 1.5 * 32_000 / 8 * 1.5  # 约 32 kbps
+
+
+@pytest.mark.parametrize(("fmt", "magic"), [("mp3", None), ("ogg_opus", b"OggS"), ("wav", b"RIFF")])
+async def test_long_audio_is_split_into_segments(
+    tmp_path: Path, fmt: AudioFormat, magic: bytes | None
+) -> None:
+    source = tmp_path / "long.wav"
+    await make_audio(source, seconds=5, fmt="wav")
+    work = tmp_path / "tmp"
+    audio = await FfmpegTranscoder(work).transcode(
+        source, fmt=fmt, max_seconds=60, segment_seconds=2
+    )
+    assert audio.format == fmt
+    assert audio.duration_seconds is not None
+    assert abs(audio.duration_seconds - 5) < 0.2
+    assert len(audio.segments) == 3
+    starts = [s.start_ms for s in audio.segments]
+    durations = [s.duration_ms or 0 for s in audio.segments]
+    assert starts[0] == 0
+    assert starts[1:] == [starts[0] + durations[0], starts[1] + durations[1]]
+    assert all(d <= 2200 for d in durations)
+    assert abs(sum(durations) - 5000) < 200
+    for segment in audio.segments:
+        assert is_mp3(segment.data) if magic is None else segment.data.startswith(magic)
+    assert list(work.iterdir()) == []
+
+
+async def test_slightly_longer_audio_is_not_split(tmp_path: Path) -> None:
+    source = tmp_path / "voice.wav"
+    await make_audio(source, seconds=2.5, fmt="wav")
+    audio = await FfmpegTranscoder(tmp_path / "tmp").transcode(
+        source, fmt="mp3", max_seconds=60, segment_seconds=2
+    )
+    assert len(audio.segments) == 1  # 只多出不到 1 秒，不切
 
 
 async def test_transcode_limits_duration_and_rejects_garbage(tmp_path: Path) -> None:
     source = tmp_path / "long.wav"
     await make_audio(source, seconds=4, fmt="wav")
     transcoder = FfmpegTranscoder(tmp_path / "tmp")
-    audio = await transcoder.to_ogg_opus(source, max_seconds=2)
+    audio = await transcoder.transcode(source, fmt="ogg_opus", max_seconds=2)
     assert audio.duration_seconds is not None
     assert audio.duration_seconds <= 2.2
     broken = tmp_path / "broken.webm"
     broken.write_bytes(b"\x1a\x45\xdf\xa3 not really webm")
     with pytest.raises(PermanentProcessingError) as caught:
-        await transcoder.to_ogg_opus(broken, max_seconds=10)
+        await transcoder.transcode(broken, fmt="mp3", max_seconds=10)
     assert caught.value.code == "UNSUPPORTED_MEDIA_TYPE"
 
 
@@ -104,11 +181,13 @@ async def test_transcode_timeout_and_missing_binary(tmp_path: Path) -> None:
     source = tmp_path / "voice.wav"
     await make_audio(source, seconds=1, fmt="wav")
     with pytest.raises(TransientProcessingError):
-        await FfmpegTranscoder(tmp_path, ffmpeg="/nonexistent/ffmpeg").to_ogg_opus(
-            source, max_seconds=10
+        await FfmpegTranscoder(tmp_path, ffmpeg="/nonexistent/ffmpeg").transcode(
+            source, fmt="mp3", max_seconds=10
         )
     with pytest.raises(TransientProcessingError):
-        await FfmpegTranscoder(tmp_path, timeout_seconds=0.0001).to_ogg_opus(source, max_seconds=10)
+        await FfmpegTranscoder(tmp_path, timeout_seconds=0.0001).transcode(
+            source, fmt="mp3", max_seconds=10
+        )
     assert await FfmpegTranscoder(tmp_path).duration(tmp_path / "missing.ogg") is None
 
 

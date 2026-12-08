@@ -209,8 +209,26 @@ class Transcript:
     text: str
     """静音时为空字符串。"""
     duration_ms: int
+    """音频时长；服务商不返回时为 0（路由层用调用方给的时长补上）。"""
     utterances: tuple[Utterance, ...] = ()
+    """带时间戳的分句；服务商不给时间戳时为空。"""
     provider_log_id: str | None = None
+    usage: Usage | None = None
+    """按 token 计费的服务（``openai-chat-audio``）返回的用量；按时长计费的为 None。"""
+
+
+@dataclass(frozen=True)
+class AudioInputSpec:
+    """语音模型对输入音频的要求（来自 ``models.yaml`` 的 ``asr`` 声明）。"""
+
+    formats: tuple[AudioFormat, ...]
+    """支持的格式，按优先顺序（调用方转码时取第一个自己能产出的）。"""
+    max_seconds: int | None = None
+    """单次请求的音频时长上限。"""
+    max_bytes: int | None = None
+    """单次请求的音频大小上限。"""
+    segment_seconds: int | None = None
+    """更长的音频由调用方切成不超过这么长的段逐段转写；None 表示不用切。"""
 
 
 # ---- 模型信息 ----

@@ -74,11 +74,11 @@ pnpm e2e
 
 ## 部署
 
-部署到自己的服务器（Docker Compose + Caddy 自动 HTTPS），按 [部署手册](docs/guides/2026-12-07-deployment-guide.md) 操作。默认模型是 DeepSeek（`deepseek-flash`），向量用讯飞 Venus 上的通义 text-embedding-v4，语音转写用火山引擎；配置在 `backend/config/models.yaml`。
+部署到自己的服务器（Docker Compose + Caddy 自动 HTTPS），按 [部署手册](docs/guides/2026-12-07-deployment-guide.md) 操作。默认模型是 DeepSeek（`deepseek-flash`），向量用讯飞 Venus 上的通义 text-embedding-v4，语音转写用火山方舟上的 doubao-seed-2.0-mini；配置在 `backend/config/models.yaml`。
 
 ## 验证情况与需要你完成的部分
 
-已在本机验证：后端 1088 个测试、前端 100 个单元测试和 15 个浏览器端到端用例；用 Docker Compose 跑通整套服务（经 Caddy 的 HTTPS）；链接抓取用真实网页测过；DeepSeek、火山引擎的真实接口用无效密钥测过地址、请求格式和鉴权错误处理。
+已在本机验证：后端 1136 个测试、前端 100 个单元测试和 15 个浏览器端到端用例；用 Docker Compose 跑通整套服务（经 Caddy 的 HTTPS）；链接抓取用真实网页测过；DeepSeek、讯飞 Venus、火山方舟用真实密钥跑通了 `backend/scripts/live_check.py` 的五项检查，并用真实模型完成了一条语音记录的转写、加工和提醒识别。
 
 需要在你的环境里完成：
 

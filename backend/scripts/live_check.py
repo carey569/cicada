@@ -3,10 +3,11 @@
 用法（在 backend/ 下，密钥放在 .env 或环境变量里）::
 
     uv run python scripts/live_check.py              # 用 CICADA_MODELS_CONFIG（默认 config/models.yaml）
-    uv run python scripts/live_check.py --audio a.ogg  # 指定一段 16 kHz 单声道 Ogg Opus 语音
+    uv run python scripts/live_check.py --audio a.mp3  # 指定一段语音（.mp3 / .wav / .ogg，要是 ASR 模型支持的格式）
 
 每一项打印「通过 / 失败」和要点；最后打印这次调用的 token 用量和估算费用（来自 llm_calls）。
-不传 --audio 时，在 macOS 上用 ``say`` 合成一句中文、ffmpeg 转码；做不到就跳过语音一项。
+不传 --audio 时，在 macOS 上用 ``say`` 合成一句中文，ffmpeg 转成 ASR 模型配置里的第一个格式
+（16 kHz 单声道；火山方舟是 mp3）；做不到就记为失败。
 费用：全部跑一遍通常不到 0.1 元。
 """
 
@@ -29,6 +30,7 @@ from cicada.platform.config import Settings
 from cicada.platform.db import Database
 from cicada.platform.llm.router import ModelRouter, load_model_router
 from cicada.platform.llm.types import (
+    AudioFormat,
     CallContext,
     ChatRequest,
     Completed,
@@ -198,8 +200,17 @@ async def embedding(router: ModelRouter) -> str:
     return f"1024 维；相关 {related:.3f} > 无关 {unrelated:.3f}"
 
 
-def synthesize_speech(target: Path) -> bool:
-    """macOS：say 合成中文 → ffmpeg 转 16 kHz 单声道 Ogg Opus。"""
+# 和 records 的 ffmpeg 转码参数一致（records/adapters/media/ffmpeg.py）
+ENCODINGS: dict[AudioFormat, tuple[str, list[str]]] = {
+    "mp3": (".mp3", ["-c:a", "libmp3lame", "-b:a", "32k"]),
+    "ogg_opus": (".ogg", ["-c:a", "libopus", "-b:a", "24k", "-application", "voip"]),
+    "wav": (".wav", ["-c:a", "pcm_s16le"]),
+}
+SUFFIX_FORMATS: dict[str, AudioFormat] = {".mp3": "mp3", ".ogg": "ogg_opus", ".wav": "wav"}
+
+
+def synthesize_speech(target: Path, fmt: AudioFormat) -> bool:
+    """macOS：say 合成中文 → ffmpeg 转成 16 kHz 单声道的 ``fmt``。"""
     if not (shutil.which("say") and shutil.which("ffmpeg")):
         return False
     with tempfile.TemporaryDirectory() as tmp:
@@ -221,10 +232,7 @@ def synthesize_speech(target: Path) -> bool:
                 "1",
                 "-ar",
                 "16000",
-                "-c:a",
-                "libopus",
-                "-b:a",
-                "24k",
+                *ENCODINGS[fmt][1],
                 str(target),
             ],
             check=False,
@@ -232,14 +240,44 @@ def synthesize_speech(target: Path) -> bool:
         return done.returncode == 0 and target.exists()
 
 
-async def asr(router: ModelRouter, audio_path: Path) -> str:
+def probe_duration_ms(path: Path) -> int | None:
+    """ffprobe 读时长（毫秒）；读不到返回 None。"""
+    if not shutil.which("ffprobe"):
+        return None
+    done = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        return round(float(done.stdout.strip()) * 1000)
+    except ValueError:
+        return None
+
+
+async def asr(router: ModelRouter, audio_path: Path, fmt: AudioFormat) -> str:
     """asr 角色：转写一段中文语音。"""
+    duration_ms = probe_duration_ms(audio_path)
     transcript = await router.asr().transcribe(
-        audio_path.read_bytes(), "ogg_opus", CallContext(purpose="ops.live_check")
+        audio_path.read_bytes(),
+        fmt,
+        CallContext(purpose="ops.live_check"),
+        duration_ms=duration_ms,
     )
     if "妈妈" not in transcript.text:
         raise AssertionError(f"转写结果：{transcript.text!r}")
-    return f"「{transcript.text}」"
+    seconds = f"{transcript.duration_ms / 1000:.1f} 秒 " if transcript.duration_ms else ""
+    return f"{fmt} {seconds}→「{transcript.text}」"
 
 
 async def usage_summary(database: Database, since: float) -> None:
@@ -263,7 +301,9 @@ async def usage_summary(database: Database, since: float) -> None:
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--audio", type=Path, help="16 kHz 单声道 Ogg Opus 语音文件")
+    parser.add_argument(
+        "--audio", type=Path, help="语音文件（.mp3 / .wav / .ogg，要是 ASR 模型支持的格式）"
+    )
     args = parser.parse_args()
 
     settings = Settings()
@@ -276,12 +316,19 @@ async def main() -> int:
         await check("fast：结构化输出（提醒时间换算）", lambda: fast_structured(router))
         await check("vision：图片理解", lambda: vision(router))
         await check("embedding：Qwen3-Embedding 1024 维", lambda: embedding(router))
+        asr_info = router.asr().info
+        asr_name = f"asr：语音转写（{asr_info.provider}/{asr_info.model}）"
         with tempfile.TemporaryDirectory() as tmp:
-            audio = args.audio or Path(tmp) / "speech.ogg"
-            if args.audio or synthesize_speech(audio):
-                await check("asr：火山引擎语音转写", lambda: asr(router, audio))
+            if args.audio:
+                audio = args.audio
+                fmt = SUFFIX_FORMATS.get(audio.suffix.lower(), "mp3")
             else:
-                report("asr：火山引擎语音转写", False, "没有测试音频（用 --audio 指定）")
+                fmt = router.asr().input_spec.formats[0]
+                audio = Path(tmp) / f"speech{ENCODINGS[fmt][0]}"
+            if args.audio or synthesize_speech(audio, fmt):
+                await check(asr_name, lambda: asr(router, audio, fmt))
+            else:
+                report(asr_name, False, "没有测试音频（用 --audio 指定）")
         await usage_summary(database, started)
     finally:
         await router.aclose()

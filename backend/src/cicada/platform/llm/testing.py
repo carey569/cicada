@@ -54,9 +54,10 @@ FAKE_MODELS_CONFIG: Mapping[str, Any] = {
                 "fake-asr": {
                     "capabilities": {"asr": True},
                     "asr": {
-                        "formats": ["ogg_opus", "wav", "mp3"],
-                        "max_seconds": 7200,
+                        "formats": ["mp3", "wav", "ogg_opus"],
+                        "max_seconds": 1200,
                         "max_bytes": 104857600,
+                        "segment_seconds": 300,
                     },
                 },
             },

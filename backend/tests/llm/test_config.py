@@ -9,7 +9,7 @@ import pytest
 from cicada.platform.llm.config import load_models_config, parse_models_config
 from cicada.platform.llm.errors import ModelsConfigError
 from cicada.platform.llm.testing import FAKE_MODELS_CONFIG
-from tests.llm.support import ENV, raw_config
+from tests.llm.support import ARK_MODEL, ENV, ark_raw_config, raw_config
 
 BACKEND = Path(__file__).resolve().parents[2]
 
@@ -30,19 +30,40 @@ def test_production_config_loads_with_keys() -> None:
     assert config.roles.embedding.provider == "venus"
     assert config.roles.embedding.model == "qwen/text-embedding-v4"
     assert config.roles.embedding.dimensions == 1024
-    assert config.roles.asr.provider == "volcengine-asr"
+    assert config.roles.asr.provider == "ark"
+    assert config.roles.asr.model == ARK_MODEL
     deepseek = config.providers["deepseek"]
     assert str(deepseek.base_url) == "https://api.deepseek.com/"
     assert deepseek.api_key is not None
     assert deepseek.api_key.get_secret_value() == "sk-deepseek-test"
     assert deepseek.reasoning_passback is True
-    assert config.providers["volcengine-asr"].resource_id == "volc.bigasr.auc_turbo"
+    ark = config.providers["ark"]
+    assert ark.api == "openai-chat-audio"
+    assert str(ark.base_url) == "https://ark.cn-beijing.volces.com/api/v3"
+    assert ark.api_key is not None
+    assert ark.api_key.get_secret_value() == "ark-test-key"
+    assert ark.extra_body == {"thinking": {"type": "disabled"}}
+    asr = ark.models[ARK_MODEL].asr
+    assert asr is not None
+    assert asr.formats == ["mp3", "wav"]
+    assert (asr.max_seconds, asr.segment_seconds) == (1200, 300)
+    assert ark.models[ARK_MODEL].pricing == "ark-doubao-seed-2-0-mini"
+    assert "volcengine-asr" not in config.providers  # 备选，默认注释掉
     assert loaded.warnings == []
 
 
 def test_production_config_without_keys_fails() -> None:
     with pytest.raises(ModelsConfigError, match="DEEPSEEK_API_KEY"):
         load_models_config(BACKEND / "config" / "models.yaml", {})
+    without_ark = {k: v for k, v in ENV.items() if k != "ARK_API_KEY"}
+    with pytest.raises(ModelsConfigError, match="ARK_API_KEY"):
+        load_models_config(BACKEND / "config" / "models.yaml", without_ark)
+
+
+def test_ark_asr_config_is_accepted() -> None:
+    loaded = parse_models_config(ark_raw_config(), ENV)
+    assert loaded.config.roles.asr.provider == "ark"
+    assert loaded.warnings == []
 
 
 def test_fake_config_needs_no_keys_and_matches_testing_helper() -> None:
@@ -111,7 +132,16 @@ DS_CAPS = "providers/deepseek/models/deepseek-flash/capabilities"
         (_set("roles/embedding/dimensions", 512), "dimensions 必须是 1024"),
         (
             _set("roles/asr", {"provider": "deepseek", "model": "deepseek-flash"}),
-            "必须是 volcengine-asr",
+            "必须是 volcengine-asr 或 openai-chat-audio",
+        ),
+        (_set("providers/deepseek/extra_body", {"x": 1}), "extra_body 只用于 openai-chat-audio"),
+        (
+            _set("providers/volcengine-asr/models/bigmodel/asr/segment_seconds", 9000),
+            "segment_seconds 不能超过 max_seconds",
+        ),
+        (
+            _set("providers/volcengine-asr/models/bigmodel/asr/formats", []),
+            "at least 1 item",
         ),
         (_set("providers/volcengine-asr/app_key", "x"), "必须二选一"),
         (_set("providers/volcengine-asr/api_key", _DELETE), "必须二选一"),
@@ -193,14 +223,27 @@ def test_peak_window_order_is_validated() -> None:
     assert "end 必须晚于 start" in problems_of(raw)
 
 
-def test_volcengine_old_console_keys_from_env_with_production_config() -> None:
+def test_ark_rejects_formats_it_cannot_take() -> None:
+    raw = ark_raw_config(formats=["ogg_opus", "mp3"])
+    assert "openai-chat-audio 只支持 wav、mp3，formats 里有 ogg_opus" in problems_of(raw)
+
+
+def _volc_with_all_key_refs() -> dict[str, Any]:
+    """和 models.yaml 里注释掉的备选一样：三种密钥都引用环境变量，只设置其中一种。"""
+    raw = raw_config()
+    provider = raw["providers"]["volcengine-asr"]
+    provider["app_key"] = "${VOLC_ASR_APP_ID}"
+    provider["access_key"] = "${VOLC_ASR_ACCESS_TOKEN}"
+    return raw
+
+
+def test_volcengine_old_console_keys_from_env() -> None:
     env = {
-        "DEEPSEEK_API_KEY": "a",
-        "VENUS_API_KEY": "b",
+        **{k: v for k, v in ENV.items() if k != "VOLC_ASR_API_KEY"},
         "VOLC_ASR_APP_ID": "app",
         "VOLC_ASR_ACCESS_TOKEN": "token",
     }
-    provider = load_models_config(BACKEND / "config" / "models.yaml", env).config.providers[
+    provider = parse_models_config(_volc_with_all_key_refs(), env).config.providers[
         "volcengine-asr"
     ]
     assert provider.api_key is None
@@ -209,12 +252,10 @@ def test_volcengine_old_console_keys_from_env_with_production_config() -> None:
 
 
 def test_volcengine_without_any_keys_fails_with_hint() -> None:
-    env = {"DEEPSEEK_API_KEY": "a", "VENUS_API_KEY": "b"}
-    with pytest.raises(ModelsConfigError, match="二选一"):
-        load_models_config(BACKEND / "config" / "models.yaml", env)
+    env = {k: v for k, v in ENV.items() if k != "VOLC_ASR_API_KEY"}
+    assert "二选一" in problems_of(_volc_with_all_key_refs(), env)
 
 
 def test_volcengine_both_consoles_fails() -> None:
     env = {**ENV, "VOLC_ASR_APP_ID": "app", "VOLC_ASR_ACCESS_TOKEN": "token"}
-    with pytest.raises(ModelsConfigError, match="二选一"):
-        load_models_config(BACKEND / "config" / "models.yaml", env)
+    assert "二选一" in problems_of(_volc_with_all_key_refs(), env)

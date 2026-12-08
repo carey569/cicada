@@ -4,7 +4,8 @@
 2. 远程检查（API、worker 启动时在后台进行，不阻塞启动；结果写入 ``ModelHealth``）：
    - 对话角色用到的 ``openai-completions`` provider：``GET {base_url}/models``，确认模型名在列表里；
    - 嵌入：实际请求一次 ``embed_query("ping")``，检查维度；
-   - 火山引擎没有模型列表接口，记 ``unchecked``，第一次真实调用后更新。
+   - 语音 provider 不做远程检查（火山引擎没有模型列表接口；转写一次要花钱），记 ``unchecked``，
+     第一次真实调用后更新。
 3. 不健康的角色写告警日志；``GET /usage-stats`` 的 ``modelStatus`` 返回同样的结果。
 """
 

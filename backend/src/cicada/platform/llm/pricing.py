@@ -3,6 +3,8 @@
 - 高峰判定取调用**开始**时刻，换算到 ``pricing.timezone``（北京时间）；节假日不算高峰；
   时段左闭右开（``09:00 ≤ t < 12:00``）。价格表没有 ``schedule`` 时一律按 ``flat`` 计价。
 - 费用用 ``Decimal`` 计算，保留 6 位小数。没有用量或没有价格时记 0。
+- 计价方式看价格表的 ``unit``：``per_audio_hour`` 按音频时长（火山引擎极速版）；``per_million_tokens``
+  按 token，语音转写也可以按 token 计（火山方舟的对话模型转写：输入含音频 token，输出是转写文字）。
 """
 
 from datetime import datetime
@@ -62,15 +64,15 @@ def compute_cost(
         kind: 调用类型。
         table: 模型的价格表；None 表示没有配置价格，费用记 0。
         peak: 是否高峰（不分时段的表忽略）。
-        usage: 对话、嵌入的用量。
-        audio_ms: 语音时长（毫秒）。
+        usage: token 用量（对话、嵌入、按 token 计费的语音转写）。
+        audio_ms: 语音时长（毫秒，``per_audio_hour`` 的表用）。
     """
     if table is None:
         return ZERO
     prices = _prices(table, peak)
     if prices is None:
         return ZERO
-    if kind == "asr":
+    if table.unit == "per_audio_hour":
         if not audio_ms:
             return ZERO
         cost = Decimal(audio_ms) / _MS_PER_HOUR * _price(prices.audio_hour)

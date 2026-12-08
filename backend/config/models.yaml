@@ -53,22 +53,39 @@ providers:
   #         batch_size: 16
   #       pricing: qwen3-embedding-8b
 
-  volcengine-asr:
-    api: volcengine-asr
-    base_url: https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash
-    resource_id: volc.bigasr.auc_turbo
-    # 新版控制台只设置 VOLC_ASR_API_KEY；旧版控制台改为设置 VOLC_ASR_APP_ID 和 VOLC_ASR_ACCESS_TOKEN。
-    # 两种只能设置一种，没设置的环境变量对应的项视为不填。
-    api_key: ${VOLC_ASR_API_KEY}
-    app_key: ${VOLC_ASR_APP_ID}
-    access_key: ${VOLC_ASR_ACCESS_TOKEN}
-    timeout_s: 300
+  ark:                              # 火山方舟（OpenAI 兼容协议）；语音转写用能听音频的豆包 Seed 对话模型
+    api: openai-chat-audio          # Chat Completions + input_audio 转写，按 token 计费
+    base_url: https://ark.cn-beijing.volces.com/api/v3
+    api_key: ${ARK_API_KEY}
+    extra_body: { thinking: { type: disabled } }   # 转写不需要思考：更快、更省
+    timeout_s: 300                  # 非流式，一段 5 分钟的音频要等模型把整段文字写完
     max_concurrency: 2
     models:
-      bigmodel:
+      doubao-seed-2-0-mini-260428:  # 上下文 262144；输入支持音频（实测 mp3、wav 可用，ogg 返回 400）
         capabilities: { asr: true }
-        asr: { formats: [ogg_opus, wav, mp3], max_seconds: 7200, max_bytes: 104857600 }
-        pricing: volc-asr-flash
+        # 单次请求的时长、大小上限文档里没查到：max_seconds 按 records 的 20 分钟上限声明，
+        # 稳妥起见超过 5 分钟由 records 切段逐段转写（约 10 token / 秒音频）
+        asr: { formats: [mp3, wav], max_seconds: 1200, max_bytes: 20971520, segment_seconds: 300 }
+        pricing: ark-doubao-seed-2-0-mini
+
+  # 备选：火山引擎豆包语音「大模型录音文件识别（极速版）」，按音频时长计费，带分句时间戳。
+  # 启用时取消注释，把 roles.asr 改成 { provider: volcengine-asr, model: bigmodel, enable_itn: true, enable_punc: true }。
+  # volcengine-asr:
+  #   api: volcengine-asr
+  #   base_url: https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash
+  #   resource_id: volc.bigasr.auc_turbo
+  #   # 新版控制台只设置 VOLC_ASR_API_KEY；旧版控制台改为设置 VOLC_ASR_APP_ID 和 VOLC_ASR_ACCESS_TOKEN。
+  #   # 两种只能设置一种，没设置的环境变量对应的项视为不填。
+  #   api_key: ${VOLC_ASR_API_KEY}
+  #   app_key: ${VOLC_ASR_APP_ID}
+  #   access_key: ${VOLC_ASR_ACCESS_TOKEN}
+  #   timeout_s: 300
+  #   max_concurrency: 2
+  #   models:
+  #     bigmodel:
+  #       capabilities: { asr: true }
+  #       asr: { formats: [ogg_opus, wav, mp3], max_seconds: 7200, max_bytes: 104857600 }
+  #       pricing: volc-asr-flash
 
 roles:
   agent:     { provider: deepseek, model: deepseek-flash, thinking: true,  effort: high, max_output_tokens: 8192 }
@@ -77,7 +94,7 @@ roles:
   reflect:   { provider: deepseek, model: deepseek-flash, thinking: true,  effort: max,  max_output_tokens: 16384, timeout_s: 300 }
   embedding: { provider: venus, model: qwen/text-embedding-v4, dimensions: 1024,
                query_instruction: "Given a question, retrieve the user's notes that answer it" }
-  asr:       { provider: volcengine-asr, model: bigmodel, enable_itn: true, enable_punc: true }
+  asr:       { provider: ark, model: doubao-seed-2-0-mini-260428, enable_itn: true, enable_punc: true }
 
 pricing:
   currency: CNY
@@ -104,6 +121,9 @@ pricing:
     qwen3-embedding-8b:             # 备选（硅基流动）
       unit: per_million_tokens
       flat: { input: 0.29 }
-    volc-asr-flash:
+    ark-doubao-seed-2-0-mini:
+      unit: per_million_tokens
+      flat: { input: 0.2, output: 2 } # 2026 年公开报道的 32k 以内价格，以火山方舟控制台为准
+    volc-asr-flash:                 # 备选（火山引擎极速版）
       unit: per_audio_hour
       flat: { audio_hour: 4.5 }     # 按量价，开通时按火山引擎控制台核对

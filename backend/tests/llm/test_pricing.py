@@ -7,7 +7,7 @@ import pytest
 
 from cicada.platform.llm.pricing import PriceBook, compute_cost, is_peak
 from cicada.platform.llm.types import Usage
-from tests.llm.support import load, raw_config
+from tests.llm.support import ARK_MODEL, ark_raw_config, load, raw_config
 
 BEIJING = timezone(timedelta(hours=8))
 CONFIG = load()
@@ -98,6 +98,16 @@ def test_embedding_and_asr_cost() -> None:
     assert book.cost("volcengine-asr", "bigmodel", "asr", peak=False, audio_ms=600_000) == Decimal(
         "0.750000"
     )
+
+
+def test_token_priced_asr_cost() -> None:
+    """火山方舟的转写按 token 计费：时长不参与计算，没有用量记 0。"""
+    book = PriceBook(load(ark_raw_config()))
+    usage = Usage(input_tokens=1_000_000, cache_hit_tokens=0, output_tokens=500_000)
+    assert book.cost("ark", ARK_MODEL, "asr", peak=True, usage=usage, audio_ms=60_000) == Decimal(
+        "1.200000"
+    )  # 1M × 0.2 + 0.5M × 2
+    assert book.cost("ark", ARK_MODEL, "asr", peak=False, audio_ms=60_000) == 0
 
 
 def test_no_pricing_or_no_usage_costs_zero() -> None:
