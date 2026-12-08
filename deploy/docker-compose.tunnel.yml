@@ -1,0 +1,33 @@
+# Cloudflare Tunnel 模式：家里电脑没有公网 IP、不开端口时使用。
+# 公网 HTTPS 由 Cloudflare 提供；cloudflared 主动连到 Cloudflare，再在 Docker 内网用 HTTP 访问 caddy:80。
+#
+# 用法（在 deploy/ 下）：
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d
+# 需要 .env 里的 CICADA_DOMAIN（Cloudflare 上配置的公网域名）和 CLOUDFLARE_TUNNEL_TOKEN。
+# Cloudflare 后台的 Public Hostname：<CICADA_DOMAIN> → HTTP → caddy:80。
+services:
+  caddy:
+    # 不在宿主机上开 80/443：所有流量都经 cloudflared 进来
+    ports: !reset []
+    volumes:
+      - ./Caddyfile.tunnel:/etc/caddy/Caddyfile:ro
+      - ./cicada-site.caddy:/etc/caddy/cicada-site.caddy:ro
+      - ${CICADA_DATA_ROOT:-/srv/cicada}/caddy/data:/data
+      - ${CICADA_DATA_ROOT:-/srv/cicada}/caddy/config:/config
+
+  cloudflared:
+    image: ${DOCKERHUB_PREFIX:-}cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?请在 .env 里设置 CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - caddy
+    networks:
+      - edge
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 128m

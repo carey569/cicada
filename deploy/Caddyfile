@@ -6,57 +6,8 @@
 	default_sni {$CICADA_DOMAIN}
 }
 
+import /etc/caddy/cicada-site.caddy
+
 {$CICADA_DOMAIN} {
-	# 访问日志输出到 stdout，由 Docker 统一轮转。
-	# Caddy 默认会把 Cookie、Authorization 等敏感请求头打码。
-	log {
-		output stdout
-		format json
-	}
-
-	# ---- 安全响应头（鉴权与安全文档 6.1 节，那边改了这里同步改）----
-	# 块里有 -Server（删除），整块会推迟到写响应时才执行，会覆盖后端设置的同名头。
-	# 所以 CSP 用 ?（响应里没有才设置）：文件下载接口由后端设置更严格的
-	# default-src 'none'; sandbox（鉴权与安全文档 8.3 节），不能被站点级 CSP 覆盖。
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "same-origin"
-		X-Frame-Options "DENY"
-		Permissions-Policy "microphone=(self), camera=(self), geolocation=(), payment=(), usb=()"
-		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-		-Server
-	}
-
-	# ---- 后端接口 ----
-	handle /api/* {
-		# 上传上限 50 MB，给 multipart 开销留余量
-		request_body {
-			max_size 60MB
-		}
-		reverse_proxy api:8000 {
-			# 对话的 SSE 流立即转发、不缓冲
-			flush_interval -1
-		}
-	}
-
-	# ---- 前端静态文件 ----
-	handle {
-		root * /srv
-		# 压缩只用于静态文件，不作用于 /api（避免影响 SSE 的逐条转发）
-		encode zstd gzip
-
-		# Vite 产物带内容哈希，可以长期缓存
-		@hashed path /assets/*
-		header @hashed Cache-Control "public, max-age=31536000, immutable"
-
-		# 其余（index.html、单页应用的各个路径、sw.js、manifest.webmanifest、图标）
-		# 每次都向服务器确认，保证能及时升级
-		@revalidate not path /assets/*
-		header @revalidate Cache-Control "no-cache"
-
-		# 单页应用：找不到的路径都回退到 index.html
-		try_files {path} /index.html
-		file_server
-	}
+	import cicada_site
 }

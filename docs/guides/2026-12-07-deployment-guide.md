@@ -401,3 +401,59 @@ docker image rm cicada-backend:<标签> cicada-web:<标签>
 | api 反复重启，日志 `PermissionError: [Errno 13] Permission denied: '/data/files'` | 数据目录属主不对 | 按 1.5 节建目录并 `chown -R 10001:10001 /srv/cicada/data` |
 | 用 IP 访问 HTTPS 时 TLS 握手报 `internal error` | 客户端访问 IP 时不带 SNI | Caddyfile 已设置 `default_sni`；正式使用请配置域名 |
 | 服务器上没有 `deploy` 账号、直接用 root 部署 | systemd 单元里写死了 `User=deploy` | 复制单元文件时把 `User=deploy` 改成实际账号，例如 `sed 's/^User=deploy$/User=root/'` |
+
+---
+
+## 11. 部署在家里的 Windows 11 电脑（Cloudflare Tunnel）
+
+数据放在家里、电脑没有公网 IP 时用这种方式。整体结构：
+
+```
+iPhone ──HTTPS──► Cloudflare ──Tunnel──► 家里 Win11 / WSL2 Ubuntu / Docker：cloudflared → caddy:80 → api、worker、db
+运维（SSH）──Tailscale──► Win11 OpenSSH ──► wsl
+```
+
+### 11.1 Windows 侧（管理员 PowerShell）
+
+1. 开启 OpenSSH 服务端并设为开机自启，加入运维公钥（管理员账号的公钥放 `C:\ProgramData\ssh\administrators_authorized_keys`，并用 `icacls` 去掉继承、只留 Administrators 和 SYSTEM）。
+2. 安装 Tailscale 并登录，运维机器登录同一个账号，之后通过 Tailscale 地址 SSH 进来。
+3. 电源：`powercfg /change standby-timeout-ac 0`、`powercfg /change hibernate-timeout-ac 0`；Windows 更新设置好「活动时间」，避免半夜自动重启。
+4. 安装 WSL2 + Ubuntu 24.04：`wsl --install -d Ubuntu-24.04`（第一次装 WSL 需要重启）。
+5. `%UserProfile%\.wslconfig` 里关闭空闲自动关机：
+
+   ```ini
+   [wsl2]
+   vmIdleTimeout=-1
+   ```
+
+6. 计划任务：开机时（不需要登录）运行 `wsl.exe -d Ubuntu-24.04 -u root -- sleep infinity`，让 WSL 和里面的 Docker 一直在运行。
+
+### 11.2 WSL 里的 Ubuntu（root）
+
+1. `/etc/wsl.conf` 开启 systemd：
+
+   ```ini
+   [boot]
+   systemd=true
+   ```
+
+   然后在 Windows 里 `wsl --shutdown` 再启动一次。
+2. 按第 1 节安装 Docker Engine（用阿里云的 Docker 软件源）、配置镜像加速，建数据目录并 `chown -R 10001:10001 /srv/cicada/data`。
+3. 按第 2 节拉代码、填 `.env`。另外设置 `CICADA_DOMAIN`（Cloudflare 上的公网域名）和 `CLOUDFLARE_TUNNEL_TOKEN`。
+
+### 11.3 Cloudflare 侧
+
+1. 域名托管到 Cloudflare（免费套餐即可）。
+2. Zero Trust → Networks → Tunnels → Create a tunnel（Cloudflared），复制 Token 填到 `.env`。
+3. 这个 Tunnel 的 Public Hostname：`<CICADA_DOMAIN>` → `HTTP` → `caddy:80`。
+
+### 11.4 启动
+
+```bash
+cd /opt/cicada/deploy
+docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d
+```
+
+Tunnel 模式下 Caddy 不占用宿主机端口，只在 Docker 内网提供 HTTP（`Caddyfile.tunnel`），站点配置与正常模式共用 `cicada-site.caddy`；真实客户端 IP 从 `Cf-Connecting-Ip` 读取，登录限流照常生效。以后所有 `docker compose` 命令都要带上这两个 `-f`。
+
+注意：免费版 Cloudflare 在国内走境外节点，延迟约 150–300 ms，偶有不稳定；传输经过 Cloudflare（它负责 TLS），数据本身仍存在家里。

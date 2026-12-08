@@ -1,0 +1,16 @@
+# deploy/Caddyfile.tunnel —— Cloudflare Tunnel 模式（家里电脑、没有公网 IP 时用）。
+# 由 docker-compose.tunnel.yml 挂载：公网 HTTPS 由 Cloudflare 提供，cloudflared 在 Docker 内网用 HTTP 访问 caddy:80。
+{
+	auto_https off
+	servers {
+		# 请求来自同一网络里的 cloudflared；真实客户端 IP 在 Cf-Connecting-Ip 里（登录限流按它计）
+		trusted_proxies static 172.30.0.0/24
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+}
+
+import /etc/caddy/cicada-site.caddy
+
+:80 {
+	import cicada_site
+}

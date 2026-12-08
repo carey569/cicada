@@ -146,6 +146,7 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./cicada-site.caddy:/etc/caddy/cicada-site.caddy:ro
       - ${CICADA_DATA_ROOT:-/srv/cicada}/caddy/data:/data
       - ${CICADA_DATA_ROOT:-/srv/cicada}/caddy/config:/config
     depends_on:
