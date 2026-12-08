@@ -388,3 +388,16 @@ docker image rm cicada-backend:<标签> cicada-web:<标签>
 - [ ] 备份 timer 已启用，手动备份成功，恢复演练的数字合理。
 - [ ] 看门狗服务在运行（`systemctl status cicada-watchdog`）；外部探活已配置。
 - [ ] 从公网扫描端口，只开放 80、443（以及限 IP 的 SSH）。
+
+---
+
+## 10. 常见问题（首次部署时实际遇到过的）
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 构建时拉基础镜像 502，或 `docker compose up` 报 `unable to insert jump to DOCKER-ISOLATION-STAGE-1`、容器里连不上外网（`EHOSTUNREACH`） | 宿主机上 Docker 的 iptables 规则被破坏（例如 Docker 降过版本，规则里残留新版的链名） | `systemctl restart docker` 让 Docker 重建自己的规则（`live-restore` 开着时已有容器不会停）；验证：`docker network create t && docker run --rm --network t <镜像> <访问外网的命令>` |
+| `docker.m.daocloud.io` 持续 502 | 镜像代理不稳定 | `.env` 里把 `DOCKERHUB_PREFIX` 换成另一个可用的代理，例如 `docker.1ms.run/`，再 `docker compose build` |
+| 前端构建卡在 `pnpm install`，`ConnectTimeoutError`，地址是 npm 镜像 | 宿主机优先解析到 IPv6，而构建容器没有 IPv6；或者容器网络本身不通（见第一行） | 先排除第一行；仍然不行就换一个 npm 源。注意华为云 npm 源的 pnpm 包信息 corepack 不认（`does not have a valid tarball`），用 `https://registry.npmmirror.com` |
+| api 反复重启，日志 `PermissionError: [Errno 13] Permission denied: '/data/files'` | 数据目录属主不对 | 按 1.5 节建目录并 `chown -R 10001:10001 /srv/cicada/data` |
+| 用 IP 访问 HTTPS 时 TLS 握手报 `internal error` | 客户端访问 IP 时不带 SNI | Caddyfile 已设置 `default_sni`；正式使用请配置域名 |
+| 服务器上没有 `deploy` 账号、直接用 root 部署 | systemd 单元里写死了 `User=deploy` | 复制单元文件时把 `User=deploy` 改成实际账号，例如 `sed 's/^User=deploy$/User=root/'` |
