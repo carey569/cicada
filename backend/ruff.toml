@@ -34,6 +34,8 @@ ignore = [
 [lint.per-file-ignores]
 # 测试中允许 assert 和硬编码的测试密码
 "tests/**" = ["S101", "S105", "S106"]
+# 运维和联调脚本：输出就是用途；调用 say、ffmpeg 等系统命令
+"scripts/**" = ["T201", "S603", "S607"]
 
 [format]
 quote-style = "double"
