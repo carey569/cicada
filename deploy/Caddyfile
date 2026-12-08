@@ -2,6 +2,8 @@
 # CICADA_DOMAIN、ACME_EMAIL 由 Compose 从 deploy/.env 传入。
 {
 	email {$ACME_EMAIL}
+	# 客户端没带 SNI（例如直接用 IP 访问）时用站点证书，否则 TLS 握手失败；有域名时无影响
+	default_sni {$CICADA_DOMAIN}
 }
 
 {$CICADA_DOMAIN} {
