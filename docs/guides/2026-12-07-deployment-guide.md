@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（按部署与运维详细设计编写）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-07
+- 最后更新：2026-12-09
 - 状态：草稿
 
 本手册面向自己部署 Cicada 的人，按顺序照做即可完成部署。设计依据见 [部署与运维详细设计](../design/2026-12-07-deployment-detailed-design.md)，两者不一致时以 `deploy/` 下的实际文件为准，并回头修正本手册。
@@ -419,14 +419,31 @@ iPhone ──HTTPS──► Cloudflare ──Tunnel──► 家里 Win11 / WSL2
 2. 安装 Tailscale 并登录，运维机器登录同一个账号，之后通过 Tailscale 地址 SSH 进来。
 3. 电源：`powercfg /change standby-timeout-ac 0`、`powercfg /change hibernate-timeout-ac 0`；Windows 更新设置好「活动时间」，避免半夜自动重启。
 4. 安装 WSL2 + Ubuntu 24.04：`wsl --install -d Ubuntu-24.04`（第一次装 WSL 需要重启）。
-5. `%UserProfile%\.wslconfig` 里关闭空闲自动关机：
+   - 想装到 D 盘：先 `wsl --install --no-distribution`，再下载 Ubuntu 的 WSL rootfs（`ubuntu-noble-wsl-amd64-24.04lts.rootfs.tar.gz`），用 `wsl --import Ubuntu-24.04 D:\WSL\Ubuntu-24.04 <rootfs 路径> --version 2` 导入。
+   - 微软的下载地址在国内经常失败：到 GitHub 的 microsoft/WSL Releases 页面下载 `wsl.<版本>.x64.msi`，`msiexec /i` 安装（核对 SHA256）。
+5. `%UserProfile%\.wslconfig` 里关闭两种空闲自动关机（只写 ASCII，Windows PowerShell 5 会把无 BOM 的中文按本地编码读乱）：
 
    ```ini
+   [general]
+   # 没有 Windows 进程在用时也不停止发行版（缺了它，SSH 断开后 WSL 和 Docker 会被一起停掉）
+   instanceIdleTimeout=-1
+
    [wsl2]
    vmIdleTimeout=-1
+   memory=12GB
+   swapFile=D:\\WSL\\swap.vhdx
    ```
 
-6. 计划任务：开机时（不需要登录）运行 `wsl.exe -d Ubuntu-24.04 -u root -- sleep infinity`，让 WSL 和里面的 Docker 一直在运行。
+6. 计划任务：开机时（不需要登录）运行 `wsl.exe -d Ubuntu-24.04 -u root -- sleep infinity`，让 WSL 和里面的 Docker 一直在运行：
+
+   ```powershell
+   $action    = New-ScheduledTaskAction -Execute "C:\Windows\System32\wsl.exe" -Argument "-d Ubuntu-24.04 -u root -- sleep infinity"
+   $trigger   = New-ScheduledTaskTrigger -AtStartup
+   # 用 WindowsIdentity 取账号名；"$env:USERDOMAIN\$env:USERNAME" 在微软账号登录的电脑上会报「帐户名与安全标识间无任何映射」
+   $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType S4U -RunLevel Highest
+   $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
+   Register-ScheduledTask -TaskName "Cicada WSL" -Action $action -Trigger $trigger -Principal $principal -Settings $settings
+   ```
 
 ### 11.2 WSL 里的 Ubuntu（root）
 
@@ -438,8 +455,18 @@ iPhone ──HTTPS──► Cloudflare ──Tunnel──► 家里 Win11 / WSL2
    ```
 
    然后在 Windows 里 `wsl --shutdown` 再启动一次。
-2. 按第 1 节安装 Docker Engine（用阿里云的 Docker 软件源）、配置镜像加速，建数据目录并 `chown -R 10001:10001 /srv/cicada/data`。
-3. 按第 2 节拉代码、填 `.env`。另外设置 `CICADA_DOMAIN`（Cloudflare 上的公网域名）和 `CLOUDFLARE_TUNNEL_TOKEN`。
+2. 按第 1 节安装 Docker Engine、配置镜像加速，建数据目录并 `chown -R 10001:10001 /srv/cicada/data`。家用宽带访问阿里云镜像站可能返回 403，换南京大学镜像 `mirror.nju.edu.cn`（Ubuntu 软件源、`docker-ce` 软件源和 `.env` 里的 `APT_MIRROR`、`PYPI_INDEX_URL` 都可以用它）；Docker Hub 前缀先逐个试 `docker pull <前缀>/library/alpine:3`，选能用的填进 `DOCKERHUB_PREFIX`。
+3. 按第 2 节拉代码、填 `.env`。另外设置：
+
+   ```bash
+   CICADA_DOMAIN=cicada.example.com            # Cloudflare 上的公网域名
+   CICADA_VAPID_SUBJECT=https://cicada.example.com
+   CLOUDFLARE_TUNNEL_TOKEN=eyJ...
+   # 让所有 docker compose 命令（包括 upgrade.sh、备份、systemd 单元）自动叠加 Tunnel 配置
+   COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml
+   ```
+
+   一定要设 `COMPOSE_FILE`：不设的话，任何一次不带 `-f docker-compose.tunnel.yml` 的 `docker compose up`（例如 `upgrade.sh`）都会把 caddy 切回直连 HTTPS 模式、去掉 cloudflared，网站随之打不开。
 
 ### 11.3 Cloudflare 侧
 
@@ -451,9 +478,19 @@ iPhone ──HTTPS──► Cloudflare ──Tunnel──► 家里 Win11 / WSL2
 
 ```bash
 cd /opt/cicada/deploy
-docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d
+docker compose up -d        # .env 里的 COMPOSE_FILE 已经带上 docker-compose.tunnel.yml
+docker compose logs cloudflared | grep "Registered tunnel connection"   # 应有 4 条
+docker compose exec api cicada set-password
 ```
 
-Tunnel 模式下 Caddy 不占用宿主机端口，只在 Docker 内网提供 HTTP（`Caddyfile.tunnel`），站点配置与正常模式共用 `cicada-site.caddy`；真实客户端 IP 从 `Cf-Connecting-Ip` 读取，登录限流照常生效。以后所有 `docker compose` 命令都要带上这两个 `-f`。
+Tunnel 模式下 Caddy 不占用宿主机端口，只在 Docker 内网提供 HTTP（`Caddyfile.tunnel`），站点配置与正常模式共用 `cicada-site.caddy`；真实客户端 IP 从 `Cf-Connecting-Ip` 读取，登录限流照常生效。
+
+备份和看门狗按第 6 节安装 systemd 单元；WSL 里直接用 root，把单元里的 `User=deploy` 改成 `User=root`。备份默认在 `/srv/cicada/backups`，也就是 WSL 的虚拟磁盘里，建议再同步一份到 Windows 磁盘或异地。
+
+不需要登录 Windows 也能在 Windows 的 PowerShell 里管理（例如改密码）：
+
+```powershell
+wsl -d Ubuntu-24.04 -u root --cd /opt/cicada/deploy -- docker compose exec api cicada set-password
+```
 
 注意：免费版 Cloudflare 在国内走境外节点，延迟约 150–300 ms，偶有不稳定；传输经过 Cloudflare（它负责 TLS），数据本身仍存在家里。

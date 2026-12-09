@@ -3,6 +3,8 @@
 #
 # 用法（在 deploy/ 下）：
 #   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d
+# 推荐在 .env 里设置 COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml，之后直接 docker compose ... 即可，
+# 升级脚本、备份和 systemd 单元也会自动带上本文件。
 # 需要 .env 里的 CICADA_DOMAIN（Cloudflare 上配置的公网域名）和 CLOUDFLARE_TUNNEL_TOKEN。
 # Cloudflare 后台的 Public Hostname：<CICADA_DOMAIN> → HTTP → caddy:80。
 services:
