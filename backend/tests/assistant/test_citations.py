@@ -16,6 +16,23 @@ def test_citation_ids_formats() -> None:
     assert citation_ids(text) == ["123", "126", "130", "131", "140", "141"]
 
 
+def test_citation_ids_full_width_forms() -> None:
+    """模型偶尔写出全角括号或全角 #，同样识别。"""
+    text = "去了黄山【#1】【#4】，另见［#7］和 [＃8]，以及【#9、#10】"
+    assert citation_ids(text) == ["1", "4", "7", "8", "9", "10"]
+
+
+async def test_full_width_citation_split_across_deltas() -> None:
+    resolver = RecordResolver(None)
+    resolver.remember([ref("1"), ref("4")])
+    tracker = CitationTracker(resolver)
+    found: list[str] = []
+    for delta in ["看到了云海【#", "1】【#4", "】。"]:
+        found += [r.record_id for r in await tracker.feed(delta)]
+    found += [r.record_id for r in await tracker.flush()]
+    assert found == ["1", "4"]
+
+
 async def test_split_citation_and_dedupe() -> None:
     resolver = RecordResolver(None)
     resolver.remember([ref("123"), ref("456")])

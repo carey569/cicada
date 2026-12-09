@@ -1,13 +1,14 @@
 import type { Root } from 'mdast';
 
 /*
- * 回答正文里的引用 [#123]（兼容 [#123, #456]、[#123、#456]）渲染成可点的小标签。
+ * 回答正文里的引用 [#123]（兼容 [#123, #456]、[#123、#456]，以及全角的【#123】、［#123］、[＃123]）
+ * 渲染成可点的小标签。
  * 在 Markdown 语法树（mdast）的文本节点上做替换，不在源文本上做字符串替换：
  * 代码块和行内代码不是文本节点，天然不会被误改。
  * 只有收到过 citation 事件的 id 才渲染成链接，其余按普通文字显示。
  */
 
-const CITATION_GROUP = /\[(#\d+(?:\s*[,，、]\s*#\d+)*)\]/g;
+const CITATION_GROUP = /[[【［]([#＃]\d+(?:\s*[,，、]\s*[#＃]\d+)*)[\]】］]/g;
 
 export type CitationPart = { type: 'text'; value: string } | { type: 'citation'; recordId: string };
 
@@ -22,7 +23,7 @@ export function splitCitations(text: string, knownIds: ReadonlySet<string>): Cit
   };
   let cursor = 0;
   for (const match of text.matchAll(CITATION_GROUP)) {
-    const ids = (match[1] ?? '').split(/\s*[,，、]\s*/).map((id) => id.replace(/^#/, ''));
+    const ids = (match[1] ?? '').split(/\s*[,，、]\s*/).map((id) => id.replace(/^[#＃]/, ''));
     if (!ids.some((id) => knownIds.has(id))) continue;
     const start = match.index;
     pushText(text.slice(cursor, start));

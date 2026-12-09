@@ -1,6 +1,7 @@
 """引用（详细设计 §8）：在文字流里识别 ``[#id]``，补全标题和片段，同一轮同一记录只发一次。
 
-- 规范写法 ``[#123]``；兼容 ``[#123, #456]``、``[#123、#456]``。
+- 规范写法 ``[#123]``；兼容 ``[#123, #456]``、``[#123、#456]``，以及模型偶尔写出的全角形式
+  ``【#123】``、``［#123］``、``[＃123]``。
 - 增量可能把一个引用切成两半，所以保留未闭合的尾部（最长 64 字符）和下一个增量一起判断；
   步骤结束时 ``flush()``。
 - 补全顺序：本轮工具结果里出现过的记录 → ``RecordSearch.get`` → 都没有就不发，计入 ``invalid``。
@@ -15,8 +16,10 @@ from ..ports import RecordNotFound, RecordSearch
 
 logger = logging.getLogger(__name__)
 
-CITATION_RE = re.compile(r"\[(#\d+(?:\s*[,，、]\s*#\d+)*)\]")
-_ID_RE = re.compile(r"#(\d+)")
+_OPEN = "[【［"
+_CLOSE = "]】］"
+CITATION_RE = re.compile(r"[\[【［]([#＃]\d+(?:\s*[,，、]\s*[#＃]\d+)*)[\]】］]")
+_ID_RE = re.compile(r"[#＃](\d+)")
 MAX_PENDING = 64
 """未闭合的尾部最多保留多少字符。"""
 SNIPPET_CHARS = 120
@@ -118,9 +121,9 @@ class CitationTracker:
 
 
 def _unclosed_tail(text: str) -> str:
-    """最后一个还没闭合的 ``[`` 开始的部分（太长就丢弃）。"""
-    start = text.rfind("[")
-    if start == -1 or "]" in text[start:]:
+    """最后一个还没闭合的左括号（``[``、``【``、``［``）开始的部分（太长就丢弃）。"""
+    start = max(text.rfind(ch) for ch in _OPEN)
+    if start == -1 or any(ch in text[start:] for ch in _CLOSE):
         return ""
     tail = text[start:]
     return tail if len(tail) <= MAX_PENDING else ""

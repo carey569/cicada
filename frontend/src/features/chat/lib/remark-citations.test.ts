@@ -28,6 +28,18 @@ describe('splitCitations', () => {
     );
   });
 
+  it('全角括号【#123】、［#126］和全角 ＃ 也算引用', () => {
+    expect(splitCitations('黄山云海【#123】【#126】，另见［#130］和 [＃123]', known)).toEqual([
+      { type: 'text', value: '黄山云海' },
+      { type: 'citation', recordId: '123' },
+      { type: 'citation', recordId: '126' },
+      { type: 'text', value: '，另见' },
+      { type: 'citation', recordId: '130' },
+      { type: 'text', value: '和 ' },
+      { type: 'citation', recordId: '123' },
+    ]);
+  });
+
   it('没有收到过 citation 事件的 id 按普通文字显示', () => {
     expect(splitCitations('查无此条 [#999]', known)).toEqual([
       { type: 'text', value: '查无此条 [#999]' },
