@@ -2,7 +2,9 @@
 引用、提醒事件、单轮互斥、幂等、停止、模型不可用。"""
 
 import asyncio
+import json
 import math
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -12,8 +14,15 @@ from sqlalchemy import text
 from cicada.platform.db import Database
 from cicada.platform.llm.errors import ContextTooLongError, ProviderUnavailableError
 from cicada.platform.llm.fake import FAKE_ANSWER_PREFIX, FakeReply, make_tool_call
-from cicada.platform.llm.types import UserMessage
-from tests.assistant.support import BASE, Env, GatedChatModel, make_env, parse_sse
+from cicada.platform.llm.types import SystemMessage, ToolMessage, UserMessage
+from tests.assistant.support import (
+    BASE,
+    Env,
+    GatedChatModel,
+    RecordReminderView,
+    make_env,
+    parse_sse,
+)
 from tests.conftest import ClientFactory
 
 pytestmark = pytest.mark.usefixtures("database")
@@ -348,6 +357,53 @@ async def test_records_adapter_paths(env: Env) -> None:
     assert '"id":"500"' in results[1]
     async with env.parts.uow() as uow:
         assert (await uow.turns.get(turn.id or 0)).citations[0].record_id == "123"
+
+
+async def test_record_reminders_reach_the_model(env: Env) -> None:
+    """记录已经创建的提醒经 agent.search / agent.read 导出，随工具结果发给模型（用户时区），
+    系统提示词要求不再重复询问或创建。"""
+    fire = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    env.records.add(
+        77,
+        "整理黄山的照片",
+        "下周三晚上八点提醒我整理黄山的照片",
+        reminders=[
+            RecordReminderView(
+                reminder_id=45,
+                title="整理黄山的照片",
+                status="active",
+                fire_at=fire,
+                next_fire_at=fire,
+                rrule=None,
+                auto=True,
+            )
+        ],
+    )
+    env.fake.script(
+        [
+            make_tool_call("search_records", {"query": "黄山"}, "c1"),
+            make_tool_call("get_record", {"id": "77"}, "c2"),
+            "这个提醒已经设好了：12 月 16 日（星期三）20:00 提醒你整理黄山的照片 [#77]。",
+        ]
+    )
+    cid = await env.create_conversation()
+    events = await env.ask(cid, "黄山照片那条记录怎么样了？")
+    assert [d["ok"] for e, d in events if e == "tool_end"] == [True, True]
+    assert events[-1][0] == "done"
+    expected = [
+        {
+            "id": "45",
+            "summary": "整理黄山的照片 · 2026-12-16 20:00 星期三 · 进行中",
+            "status": "active",
+            "auto": True,
+        }
+    ]
+    request = env.fake.requests[-1]
+    system = next(m for m in request.messages if isinstance(m, SystemMessage))
+    assert "remindersCreated" in system.content
+    searched, read = (json.loads(m.content) for m in request.messages if isinstance(m, ToolMessage))
+    assert searched["results"][0]["remindersCreated"] == expected
+    assert read["remindersCreated"] == expected
 
 
 async def test_context_too_long_shrinks_history_to_recent_turns(

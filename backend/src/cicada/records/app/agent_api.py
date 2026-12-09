@@ -8,10 +8,11 @@ from datetime import datetime
 
 from ..domain.errors import InvalidRecordError
 from ..domain.model import ProcessingStatus, RecordKind, RecordOrigin
-from .agent_views import RecordContentView, RecordHitView, RecordRefView
+from .agent_views import RecordContentView, RecordHitView, RecordRefView, RecordReminderView
 from .capture_text import CaptureText, CaptureTextCommand
 from .get_record import GetRecord, GetRecordQuery
 from .search_records import SearchQuery, SearchRecords
+from .views import ReminderLinkView
 
 MAX_SNIPPET_CHARS = 300
 MAX_LIMIT = 50
@@ -27,8 +28,24 @@ def _kinds(kinds: Sequence[str] | None) -> tuple[RecordKind, ...]:
         raise InvalidRecordError(f"不认识的记录类型: {list(kinds)}") from err
 
 
+def _reminders(links: Sequence[ReminderLinkView]) -> tuple[RecordReminderView, ...]:
+    """记录详情里的提醒（已带上 reminders 那边的当前状态）→ 导出类型。"""
+    return tuple(
+        RecordReminderView(
+            reminder_id=link.reminder_id,
+            title=link.title,
+            status=link.status,
+            fire_at=link.fire_at,
+            next_fire_at=link.next_fire_at,
+            rrule=link.rrule,
+            auto=link.auto,
+        )
+        for link in links
+    )
+
+
 class AgentSearch:
-    """混合检索，只返回加工完成、未删除的记录。"""
+    """混合检索，只返回加工完成、未删除的记录；每条带上由它创建的提醒及当前状态。"""
 
     def __init__(self, search: SearchRecords) -> None:
         self._search = search
@@ -66,13 +83,14 @@ class AgentSearch:
                 snippet=hit.match.snippet[:MAX_SNIPPET_CHARS],
                 created_at=hit.record.captured_at,
                 score=hit.match.score,
+                reminders=_reminders(hit.record.reminders),
             )
             for hit in result.items
         ]
 
 
 class AgentRead:
-    """读一条记录的正文（分段）。"""
+    """读一条记录的正文（分段），带上由它创建的提醒及当前状态。"""
 
     def __init__(self, get: GetRecord) -> None:
         self._get = get
@@ -103,6 +121,7 @@ class AgentRead:
             total_chars=detail.content_total_chars,
             created_at=record.captured_at,
             source_url=record.source_url,
+            reminders=_reminders(record.reminders),
         )
 
 

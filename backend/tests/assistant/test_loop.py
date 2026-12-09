@@ -21,6 +21,7 @@ from cicada.assistant.app.kernel.events import (
 )
 from cicada.assistant.app.kernel.loop import LIMIT_NOTICE
 from cicada.assistant.app.kernel.tools import ToolPermission, ToolResult, make_tool
+from cicada.assistant.app.ports import RecordReminder
 from cicada.assistant.app.prompts import BASE_PROMPT
 from cicada.assistant.app.run_turn import EMPTY_NOTE, LENGTH_NOTE, TurnControl
 from cicada.assistant.app.start_turn import StartTurnCommand
@@ -395,6 +396,83 @@ async def test_get_record_not_found() -> None:
     harness = Harness(model)
     run = await harness.ask("读", await harness.new_conversation())
     assert harness.tool_results(run.started.turn_id)[0]["error"] == "RECORD_NOT_FOUND"
+
+
+async def test_record_results_include_created_reminders() -> None:
+    """记录已经创建的提醒随 search_records / get_record 返回（用户时区），提示词要求不再重复询问。"""
+    photos = StoredRecord(
+        "77",
+        "text",
+        "整理黄山的照片",
+        "下周三晚上八点提醒我整理黄山的照片",
+        NOW,
+        reminders=(
+            RecordReminder(
+                reminder_id="45",
+                title="整理黄山的照片",
+                status="active",
+                fire_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                next_fire_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                rrule=None,
+                auto=True,
+            ),
+            RecordReminder(
+                reminder_id="46",
+                title="备份照片",
+                status="cancelled",
+                fire_at=datetime(2026, 12, 14, 1, 0, tzinfo=UTC),
+                next_fire_at=None,
+                rrule="FREQ=WEEKLY;BYDAY=MO",
+                auto=False,
+            ),
+        ),
+    )
+    model = ScriptedChatModel(
+        [
+            Step(tool_calls=[call("s", "search_records", {"query": "黄山"})]),
+            Step(tool_calls=[call("g", "get_record", {"id": "77"})]),
+            Step(text="已经设好了 [#77]"),
+        ]
+    )
+    harness = Harness(model, records=[photos, RUN])
+    run = await harness.ask("黄山照片那条记录呢？", await harness.new_conversation())
+    expected = [
+        {
+            "id": "45",
+            "summary": "整理黄山的照片 · 2026-12-16 20:00 星期三 · 进行中",
+            "status": "active",
+            "auto": True,
+        },
+        {
+            "id": "46",
+            "summary": "备份照片 · 2026-12-14 09:00 星期一 · 已取消 · 重复：FREQ=WEEKLY;BYDAY=MO",
+            "status": "cancelled",
+            "auto": False,
+        },
+    ]
+    searched, read = harness.tool_results(run.started.turn_id)
+    assert searched["results"] == [
+        {
+            "id": "77",
+            "kind": "text",
+            "title": "整理黄山的照片",
+            "snippet": "下周三晚上八点提醒我整理黄山的照片",
+            "createdAt": "2026-12-07 21:05 星期一",
+            "remindersCreated": expected,
+        }
+    ]
+    assert read["remindersCreated"] == expected
+    # 没有提醒的记录不带这个字段
+    no_reminders = Harness(
+        ScriptedChatModel(
+            [Step(tool_calls=[call("g", "get_record", {"id": "123"})]), Step(text="好")]
+        ),
+        records=[RUN],
+    )
+    plain = await no_reminders.ask("读", await no_reminders.new_conversation())
+    assert "remindersCreated" not in no_reminders.tool_results(plain.started.turn_id)[0]
+    assert "remindersCreated" in BASE_PROMPT
+    assert "不要再问用户要不要设" in BASE_PROMPT
 
 
 async def test_save_record() -> None:

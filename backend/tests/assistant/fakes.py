@@ -30,6 +30,7 @@ from cicada.assistant.app.ports import (
     RecordHit,
     RecordNotFound,
     RecordRef,
+    RecordReminder,
     ReminderChanges,
     ReminderStatusFilter,
     ReminderView,
@@ -358,6 +359,7 @@ class StoredRecord:
     title: str | None
     text: str
     created_at: datetime
+    reminders: tuple[RecordReminder, ...] = ()
 
 
 class FakeRecords:
@@ -390,7 +392,9 @@ class FakeRecords:
             if self.fail_with is not None:
                 raise self.fail_with
             hits = [
-                RecordHit(r.record_id, r.kind, r.title, r.text[:300], r.created_at, 1.0)
+                RecordHit(
+                    r.record_id, r.kind, r.title, r.text[:300], r.created_at, 1.0, r.reminders
+                )
                 for r in self.records.values()
                 if query in r.text or query in (r.title or "")
             ]
@@ -414,6 +418,7 @@ class FakeRecords:
             total_chars=len(record.text),
             created_at=record.created_at,
             source_url=None,
+            reminders=record.reminders,
         )
 
     async def save_text(self, text: str, tags: Sequence[str] | None = None) -> RecordRef:

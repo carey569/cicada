@@ -1,5 +1,6 @@
 """记录相关的三个工具：``search_records``、``get_record``（只读）、``save_record``（写）。"""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
@@ -19,7 +20,7 @@ from ..kernel.tools import (
     ToolSpec,
     make_tool,
 )
-from ..ports import RecordNotFound, RecordSearch, RecordWriter
+from ..ports import RecordNotFound, RecordReminder, RecordSearch, RecordWriter
 from ..timefmt import local_minute
 
 type RecordKindName = Literal["text", "audio", "link", "image", "file"]
@@ -29,6 +30,14 @@ READ_MAX_CHARS = 6000
 """``get_record`` 一次最多返回多少字正文。"""
 NO_RESULT_HINT = "没有找到相关记录。可以换关键词或放宽时间范围再试；仍然没有就如实告诉用户。"
 SAVED_NOTE = "已保存，后台会继续整理（标题、标签、提醒识别）"
+REMINDER_STATUS_TEXT = {
+    "active": "进行中",
+    "fired": "已提醒，待完成",
+    "missed": "已错过",
+    "done": "已完成",
+    "cancelled": "已取消",
+}
+UNKNOWN_STATUS_TEXT = "状态未知"
 
 
 @dataclass(frozen=True)
@@ -58,6 +67,30 @@ class SaveRecordArgs:
     tags: Annotated[tuple[Annotated[str, Length(max=20)], ...] | None, MaxItems(5)] = None
 
 
+def created_reminders(reminders: Sequence[RecordReminder], timezone: str) -> list[object]:
+    """由记录创建的提醒（结果里的 ``remindersCreated``）。
+
+    ``summary`` 形如「整理黄山的照片 · 2026-12-16 20:00 星期三 · 进行中」，时间换成用户时区：
+    还在进行中的是下一次提醒的时间，其它状态是设定的提醒时间。
+    """
+    items: list[object] = []
+    for reminder in reminders:
+        when = local_minute(reminder.next_fire_at or reminder.fire_at, timezone)
+        status = REMINDER_STATUS_TEXT.get(reminder.status or "", UNKNOWN_STATUS_TEXT)
+        parts = [reminder.title, when, status]
+        if reminder.rrule:
+            parts.append(f"重复：{reminder.rrule}")
+        items.append(
+            {
+                "id": reminder.reminder_id,
+                "summary": " · ".join(parts),
+                "status": reminder.status,
+                "auto": reminder.auto,
+            }
+        )
+    return items
+
+
 def search_records_tool(search: RecordSearch) -> ToolSpec:
     """``search_records``：混合检索用户的全部记录。"""
 
@@ -73,15 +106,16 @@ def search_records_tool(search: RecordSearch) -> ToolSpec:
         records: list[CitationRef] = []
         for hit in hits:
             snippet = hit.snippet[:SNIPPET_MAX_CHARS]
-            results.append(
-                {
-                    "id": hit.record_id,
-                    "kind": hit.kind,
-                    "title": hit.title,
-                    "snippet": snippet,
-                    "createdAt": local_minute(hit.created_at, turn.timezone),
-                }
-            )
+            result: dict[str, object] = {
+                "id": hit.record_id,
+                "kind": hit.kind,
+                "title": hit.title,
+                "snippet": snippet,
+                "createdAt": local_minute(hit.created_at, turn.timezone),
+            }
+            if hit.reminders:
+                result["remindersCreated"] = created_reminders(hit.reminders, turn.timezone)
+            results.append(result)
             records.append(
                 CitationRef(
                     record_id=hit.record_id,
@@ -102,6 +136,7 @@ def search_records_tool(search: RecordSearch) -> ToolSpec:
             "在用户的全部记录（文字、语音转写、网页、图片识别结果、文件）中检索。"
             "凡是问到用户自己的经历、计划、想法、看过的资料，都先用它查。"
             "一次没找到可以换关键词或调整时间范围再查。"
+            "remindersCreated 是由这条记录创建好的提醒及其当前状态。"
         ),
         args_type=SearchRecordsArgs,
         permission=ToolPermission.READ,
@@ -134,6 +169,8 @@ def get_record_tool(search: RecordSearch) -> ToolSpec:
             "nextOffset": next_offset,
             "totalLength": content.total_chars,
         }
+        if content.reminders:
+            payload["remindersCreated"] = created_reminders(content.reminders, turn.timezone)
         snippet = text[:120]
         ref = CitationRef(
             record_id=content.record_id,
@@ -148,6 +185,7 @@ def get_record_tool(search: RecordSearch) -> ToolSpec:
         name="get_record",
         description=(
             "读取一条记录的完整内容。检索结果的片段不够用时再调用；长内容分段返回，用 nextOffset 继续读。"
+            "remindersCreated 是由这条记录创建好的提醒及其当前状态。"
         ),
         args_type=GetRecordArgs,
         permission=ToolPermission.READ,

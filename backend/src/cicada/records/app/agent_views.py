@@ -8,6 +8,23 @@ from datetime import datetime
 
 
 @dataclass(frozen=True)
+class RecordReminderView:
+    """由记录创建的一条提醒（加工时自动创建，或用户采纳建议创建）及其当前状态。"""
+
+    reminder_id: int
+    title: str
+    status: str | None
+    """``active``、``fired``、``missed``、``done``、``cancelled``；reminders 不可用时为 None。"""
+    fire_at: datetime
+    """第一次提醒的时间（aware UTC）。"""
+    next_fire_at: datetime | None
+    """下一次要提醒的时间（aware UTC）；只有 ``active`` 时有值。"""
+    rrule: str | None
+    auto: bool
+    """True：记录加工时自动创建；False：用户采纳建议创建。"""
+
+
+@dataclass(frozen=True)
 class RecordHitView:
     """检索命中的一条记录。"""
 
@@ -20,6 +37,8 @@ class RecordHitView:
     created_at: datetime
     """记下的时间（aware UTC）。"""
     score: float
+    reminders: tuple[RecordReminderView, ...] = ()
+    """由这条记录创建的提醒。"""
 
 
 @dataclass(frozen=True)
@@ -38,6 +57,8 @@ class RecordContentView:
     total_chars: int
     created_at: datetime
     source_url: str | None
+    reminders: tuple[RecordReminderView, ...] = ()
+    """由这条记录创建的提醒。"""
 
 
 @dataclass(frozen=True)

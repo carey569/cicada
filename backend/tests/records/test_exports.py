@@ -12,15 +12,23 @@ from cicada.notifications.module import build as build_notifications
 from cicada.platform.config import Settings
 from cicada.platform.db import Database
 from cicada.platform.modules import CLI_REINDEX, CommandReport, Reindexer
-from cicada.records.app.agent_views import RecordContentView, RecordHitView, RecordRefView
+from cicada.records.app.agent_views import (
+    RecordContentView,
+    RecordHitView,
+    RecordRefView,
+    RecordReminderView,
+)
 from cicada.records.domain.errors import InvalidRecordError, RecordNotFoundError
 from cicada.records.module import build as build_records
 from cicada.reminders.module import build as build_reminders
 from tests.records.support import (
+    RECORDS,
     RecordsHarness,
     enrichment,
+    intent,
     make_jpeg,
     records_app,
+    tomorrow_nine_beijing,
 )
 
 
@@ -89,6 +97,61 @@ async def test_agent_capture_text_search_and_read(settings: Settings, database: 
         assert (await h.client.delete(f"/api/v1/records/{ref.record_id}")).status_code == 200
         with pytest.raises(RecordNotFoundError):
             await read(ref.record_id)
+
+
+async def test_agent_search_and_read_include_created_reminders(
+    settings: Settings, database: Database
+) -> None:
+    """记录加工时自动创建、采纳建议创建的提醒随 agent.search / agent.read 导出，带 reminders 那边的当前状态。"""
+    fire = tomorrow_nine_beijing()
+    async with records_app(settings) as h:
+        created = await h.create("明天上午 9 点提醒我整理黄山的照片，顺便备份一下")
+        plain = await h.create("黄山的门票价格记录")
+        h.chat.script(
+            [
+                enrichment(
+                    "整理黄山的照片",
+                    intents=[
+                        intent("整理黄山的照片", fire),
+                        intent("备份照片", fire, confidence=0.6),
+                    ],
+                ),
+                enrichment("黄山门票"),
+            ]
+        )
+        assert await h.run_jobs() == []
+        record_id = int(created["id"])
+        search = export(h, "agent.search")
+        read = export(h, "agent.read")
+
+        hits = {hit.record_id: hit for hit in await search("黄山")}
+        [auto] = hits[record_id].reminders
+        assert isinstance(auto, RecordReminderView)
+        assert auto.title == "整理黄山的照片"
+        assert auto.status == "active"
+        assert auto.auto is True
+        assert auto.fire_at == fire
+        assert auto.next_fire_at == fire
+        assert auto.rrule is None
+        assert hits[int(plain["id"])].reminders == ()
+        assert (await read(int(plain["id"]))).reminders == ()
+        assert (await read(record_id)).reminders == (auto,)
+
+        # 采纳建议创建的提醒：auto 为 False；取消后导出的是当前状态
+        record = await h.get(created["id"])
+        [suggestion] = record["reminderSuggestions"]
+        url = f"{RECORDS}/{created['id']}/reminder-suggestions/{suggestion['id']}/accept"
+        assert (await h.client.post(url)).status_code == 200
+        cancelled = await h.client.delete(f"/api/v1/reminders/{auto.reminder_id}")
+        assert cancelled.status_code == 200
+        content = await read(record_id)
+        assert [(r.title, r.status, r.auto) for r in content.reminders] == [
+            ("整理黄山的照片", "cancelled", True),
+            ("备份照片", "active", False),
+        ]
+        assert content.reminders[0].next_fire_at is None
+        [hit] = [hit for hit in await search("黄山") if hit.record_id == record_id]
+        assert hit.reminders == content.reminders
 
 
 async def test_data_export_dump(settings: Settings, database: Database) -> None:

@@ -7,6 +7,9 @@ records 导出（都是 async 可调用对象，结果是 ``cicada.records.app.a
 - ``agent.read(record_id, *, offset=0, max_chars=4000) -> RecordContentView``；不存在抛 ``RecordNotFoundError``
 - ``agent.capture_text(text, *, tags=None, origin="chat") -> RecordRefView``
 
+``RecordHitView`` / ``RecordContentView`` 的 ``reminders`` 是由这条记录创建的提醒（``RecordReminderView``）；
+没有这个字段的旧版导出按「没有提醒」处理。
+
 这里按结构（Protocol）使用这些结果，不 import records 的类型：records 模块缺席时（只装了部分模块的测试、
 records 还没接入），assistant 照样能构建，工具调用时返回 ``RECORDS_UNAVAILABLE`` 错误结果。
 导出在调用时才查找，所以对模块构建顺序没有要求。
@@ -17,7 +20,13 @@ from datetime import datetime
 from typing import Protocol, cast
 
 from cicada.assistant.app.kernel.tools import ToolDomainError
-from cicada.assistant.app.ports import RecordContent, RecordHit, RecordNotFound, RecordRef
+from cicada.assistant.app.ports import (
+    RecordContent,
+    RecordHit,
+    RecordNotFound,
+    RecordRef,
+    RecordReminder,
+)
 from cicada.platform.modules import ExportRegistry
 
 MODULE = "records"
@@ -26,6 +35,23 @@ READ = "agent.read"
 CAPTURE = "agent.capture_text"
 NOT_FOUND_ERROR = "RecordNotFoundError"
 """records 的 ``cicada.records.domain.errors.RecordNotFoundError``（按类名识别）。"""
+
+
+class _ReminderView(Protocol):
+    @property
+    def reminder_id(self) -> int: ...
+    @property
+    def title(self) -> str: ...
+    @property
+    def status(self) -> str | None: ...
+    @property
+    def fire_at(self) -> datetime: ...
+    @property
+    def next_fire_at(self) -> datetime | None: ...
+    @property
+    def rrule(self) -> str | None: ...
+    @property
+    def auto(self) -> bool: ...
 
 
 class _HitView(Protocol):
@@ -97,6 +123,23 @@ class _CaptureFn(Protocol):
     ) -> _RefView: ...
 
 
+def _reminders(view: object) -> tuple[RecordReminder, ...]:
+    """记录导出结果里的 ``reminders``（由这条记录创建的提醒）；没有这个字段时为空。"""
+    items = cast(Sequence[_ReminderView], getattr(view, "reminders", ()))
+    return tuple(
+        RecordReminder(
+            reminder_id=str(r.reminder_id),
+            title=r.title,
+            status=r.status,
+            fire_at=r.fire_at,
+            next_fire_at=r.next_fire_at,
+            rrule=r.rrule,
+            auto=r.auto,
+        )
+        for r in items
+    )
+
+
 def is_record_not_found(err: BaseException) -> bool:
     """是不是 records 的 ``RecordNotFoundError``（含子类）。"""
     return any(cls.__name__ == NOT_FOUND_ERROR for cls in type(err).__mro__)
@@ -133,6 +176,7 @@ class RecordsAdapter:
                 snippet=h.snippet,
                 created_at=h.created_at,
                 score=h.score,
+                reminders=_reminders(h),
             )
             for h in hits
         ]
@@ -160,6 +204,7 @@ class RecordsAdapter:
             total_chars=view.total_chars,
             created_at=view.created_at,
             source_url=view.source_url,
+            reminders=_reminders(view),
         )
 
     async def save_text(self, text: str, tags: Sequence[str] | None = None) -> RecordRef:

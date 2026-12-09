@@ -41,6 +41,17 @@ BASE = "/api/v1/conversations"
 
 
 @dataclass(frozen=True)
+class RecordReminderView:
+    reminder_id: int
+    title: str
+    status: str | None
+    fire_at: datetime
+    next_fire_at: datetime | None
+    rrule: str | None
+    auto: bool
+
+
+@dataclass(frozen=True)
 class RecordHitView:
     record_id: int
     kind: str
@@ -48,6 +59,7 @@ class RecordHitView:
     snippet: str
     created_at: datetime
     score: float
+    reminders: tuple[RecordReminderView, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -61,6 +73,7 @@ class RecordContentView:
     total_chars: int
     created_at: datetime
     source_url: str | None
+    reminders: tuple[RecordReminderView, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -81,9 +94,17 @@ class FakeRecordStore:
     records: dict[int, RecordContentView] = field(default_factory=dict)
     captured: list[tuple[str, list[str] | None, str]] = field(default_factory=list)
 
-    def add(self, record_id: int, title: str | None, text: str, kind: str = "text") -> None:
+    def add(
+        self,
+        record_id: int,
+        title: str | None,
+        text: str,
+        kind: str = "text",
+        *,
+        reminders: Sequence[RecordReminderView] = (),
+    ) -> None:
         self.records[record_id] = RecordContentView(
-            record_id, kind, title, text, 0, None, len(text), NOW, None
+            record_id, kind, title, text, 0, None, len(text), NOW, None, tuple(reminders)
         )
 
     async def search(
@@ -96,7 +117,9 @@ class FakeRecordStore:
         limit: int = 8,
     ) -> list[RecordHitView]:
         hits = [
-            RecordHitView(r.record_id, r.kind, r.title, r.text[:300], r.created_at, 0.9)
+            RecordHitView(
+                r.record_id, r.kind, r.title, r.text[:300], r.created_at, 0.9, r.reminders
+            )
             for r in self.records.values()
             if any(word in r.text or word in (r.title or "") for word in query.split())
             and (not kinds or r.kind in kinds)
@@ -121,6 +144,7 @@ class FakeRecordStore:
             record.total_chars,
             record.created_at,
             record.source_url,
+            record.reminders,
         )
 
     async def capture_text(

@@ -144,6 +144,23 @@ class RecordNotFound(LookupError):  # noqa: N818  端口契约里的名字（共
 
 
 @dataclass(frozen=True)
+class RecordReminder:
+    """由某条记录创建的提醒（加工时自动创建，或用户采纳建议创建）；时间都是 UTC。"""
+
+    reminder_id: str
+    title: str
+    status: str | None
+    """``active``、``fired``、``missed``、``done``、``cancelled``；查不到当前状态时为 None。"""
+    fire_at: datetime
+    """第一次提醒的时间。"""
+    next_fire_at: datetime | None
+    """下一次要提醒的时间；只有 ``active`` 时有值。"""
+    rrule: str | None
+    auto: bool
+    """True：记录加工时自动创建；False：用户采纳建议创建。"""
+
+
+@dataclass(frozen=True)
 class RecordHit:
     """一条检索结果。"""
 
@@ -153,6 +170,8 @@ class RecordHit:
     snippet: str
     created_at: datetime
     score: float
+    reminders: tuple[RecordReminder, ...] = ()
+    """由这条记录创建的提醒。"""
 
 
 @dataclass(frozen=True)
@@ -168,6 +187,8 @@ class RecordContent:
     total_chars: int
     created_at: datetime
     source_url: str | None
+    reminders: tuple[RecordReminder, ...] = ()
+    """由这条记录创建的提醒。"""
 
 
 @dataclass(frozen=True)
