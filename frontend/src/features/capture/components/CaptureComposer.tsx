@@ -1,7 +1,7 @@
 import { useRef, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Icon } from '../../../shared/ui/Icon';
-import type { RecordingResult, UseRecorder } from '../hooks/useRecorder';
+import type { UseRecorder } from '../hooks/useRecorder';
 import { isSingleLink } from '../lib/detect-link';
 import { RecordButton } from './RecordButton';
 import { RecordingBar } from './RecordingBar';
@@ -11,11 +11,8 @@ export interface CaptureComposerProps {
   onTextChange: (text: string) => void;
   onSave: () => void;
   recorder: UseRecorder;
-  tapMode: boolean;
-  onTapMode: () => void;
-  onTapDone: () => void;
-  onTapCancel: () => void;
-  onRecorded: (result: RecordingResult) => void;
+  onRecordDone: () => void;
+  onRecordCancel: () => void;
   onFileChosen: (file: File) => void;
 }
 
@@ -23,22 +20,21 @@ const MIN_ROWS = 3;
 const MAX_ROWS = 8;
 const FILE_ACCEPT = 'image/*,audio/*,application/pdf,.docx,text/plain,text/markdown,.md';
 
-/** 「记」页输入区：自动增高的输入框、链接提示、按住说话、拍照、选文件、保存。 */
+/** 「记」页输入区：自动增高的输入框、链接提示、点击录音、拍照、选文件、保存。 */
 export function CaptureComposer({
   text,
   onTextChange,
   onSave,
   recorder,
-  tapMode,
-  onTapMode,
-  onTapDone,
-  onTapCancel,
-  onRecorded,
+  onRecordDone,
+  onRecordCancel,
   onFileChosen,
 }: CaptureComposerProps) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const recording = recorder.state.status === 'recording';
+  const preparing = recorder.state.status === 'requesting';
+  // 等权限和录音中都算：这时只显示录音条，保证随时能停下来
+  const recording = preparing || recorder.state.status === 'recording';
 
   // 输入框随内容增高，最多约 8 行后内部滚动：支持 field-sizing 的浏览器按内容撑开，其它按行数估算
   const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.split('\n').length));
@@ -87,11 +83,16 @@ export function CaptureComposer({
           {notice}
         </p>
       )}
-      {recording && tapMode ? (
-        <RecordingBar elapsedMs={recorder.elapsedMs} onCancel={onTapCancel} onDone={onTapDone} />
+      {recording ? (
+        <RecordingBar
+          preparing={preparing}
+          elapsedMs={recorder.elapsedMs}
+          onCancel={onRecordCancel}
+          onDone={onRecordDone}
+        />
       ) : (
         <div className="flex items-center gap-2">
-          <RecordButton recorder={recorder} onTapMode={onTapMode} onRecorded={onRecorded} />
+          <RecordButton onStart={() => void recorder.start()} />
           <Button
             variant="secondary"
             size="icon"

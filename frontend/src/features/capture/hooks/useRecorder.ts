@@ -21,8 +21,12 @@ export interface UseRecorder {
   state: RecorderState;
   elapsedMs: number;
   start(): Promise<void>;
-  /** 返回录音；时长不足 1 秒时返回 undefined（视为误触） */
+  /**
+   * 返回录音；时长不足 1 秒时返回 undefined（视为误触）。
+   * 还在请求麦克风权限时调用：放弃这次录音，权限回来后立即释放麦克风。
+   */
   stop(): Promise<RecordingResult | undefined>;
+  /** 丢弃录音；还在请求麦克风权限时同样放弃这次录音。 */
   cancel(): void;
 }
 
@@ -45,11 +49,17 @@ interface ActiveRecording {
   warned: boolean;
 }
 
+/** 一次还在等麦克风权限的 start()；被停止或取消后标记为 aborted。 */
+interface PendingStart {
+  aborted: boolean;
+}
+
 /** 录音（MediaRecorder）。getUserMedia 只在用户手势里调用（iOS 要求）。 */
 export function useRecorder({ onAutoStop }: UseRecorderOptions): UseRecorder {
   const [state, setState] = useState<RecorderState>({ status: 'idle' });
   const [elapsedMs, setElapsedMs] = useState(0);
   const activeRef = useRef<ActiveRecording | undefined>(undefined);
+  const pendingRef = useRef<PendingStart | undefined>(undefined);
   const onAutoStopRef = useRef(onAutoStop);
 
   useEffect(() => {
@@ -65,9 +75,24 @@ export function useRecorder({ onAutoStop }: UseRecorderOptions): UseRecorder {
     setState({ status: 'idle' });
   }, []);
 
+  /**
+   * 放弃还在等权限的 start()。不处理的话，权限回来后录音照样开始，
+   * 界面上却已经没有停止按钮（iOS 上弹权限框或系统手势打断按压时就会这样）。
+   */
+  const abortPending = useCallback((): void => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    pending.aborted = true;
+    pendingRef.current = undefined;
+    setState({ status: 'idle' });
+  }, []);
+
   const stop = useCallback((): Promise<RecordingResult | undefined> => {
     const active = activeRef.current;
-    if (!active) return Promise.resolve(undefined);
+    if (!active) {
+      abortPending();
+      return Promise.resolve(undefined);
+    }
     activeRef.current = undefined;
     return new Promise((resolve) => {
       const finish = (): void => {
@@ -93,16 +118,19 @@ export function useRecorder({ onAutoStop }: UseRecorderOptions): UseRecorder {
         active.recorder.stop();
       }
     });
-  }, [release]);
+  }, [release, abortPending]);
 
   const cancel = useCallback((): void => {
     const active = activeRef.current;
-    if (!active) return;
+    if (!active) {
+      abortPending();
+      return;
+    }
     activeRef.current = undefined;
     active.recorder.onstop = () => release(active);
     if (active.recorder.state === 'inactive') release(active);
     else active.recorder.stop();
-  }, [release]);
+  }, [release, abortPending]);
 
   const autoStop = useCallback(() => {
     void stop().then((result) => {
@@ -111,7 +139,7 @@ export function useRecorder({ onAutoStop }: UseRecorderOptions): UseRecorder {
   }, [stop]);
 
   const start = useCallback(async (): Promise<void> => {
-    if (activeRef.current) return;
+    if (activeRef.current || pendingRef.current) return;
     if (
       typeof MediaRecorder === 'undefined' ||
       typeof navigator.mediaDevices?.getUserMedia !== 'function'
@@ -119,6 +147,8 @@ export function useRecorder({ onAutoStop }: UseRecorderOptions): UseRecorder {
       setState({ status: 'error', message: '当前浏览器不支持录音' });
       return;
     }
+    const pending: PendingStart = { aborted: false };
+    pendingRef.current = pending;
     setState({ status: 'requesting' });
     let stream: MediaStream;
     try {
@@ -126,12 +156,20 @@ export function useRecorder({ onAutoStop }: UseRecorderOptions): UseRecorder {
         audio: { echoCancellation: true, noiseSuppression: true },
       });
     } catch (err) {
+      if (pending.aborted) return;
+      pendingRef.current = undefined;
       const name = err instanceof DOMException ? err.name : '';
       if (name === 'NotAllowedError' || name === 'SecurityError') setState({ status: 'denied' });
       else if (name === 'NotFoundError') setState({ status: 'error', message: '没有找到麦克风' });
       else setState({ status: 'error', message: '无法开始录音' });
       return;
     }
+    if (pending.aborted) {
+      // 等权限期间已经停止或取消：立即释放麦克风
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    pendingRef.current = undefined;
     const format = pickRecorderFormat((type) => MediaRecorder.isTypeSupported(type));
     const recorder =
       format.mimeType === undefined

@@ -39,7 +39,9 @@ describe('CapturePage', () => {
       }),
     );
     renderRoutes([{ path: '/', element: <CaptureWithSync /> }], '/');
-    expect(await screen.findByText('还没有记录。写点什么，或者按住说话试试。')).toBeInTheDocument();
+    expect(
+      await screen.findByText('还没有记录。写点什么，或者点「点击录音」说几句。'),
+    ).toBeInTheDocument();
 
     const input = screen.getByRole('textbox', { name: '记录内容' });
     await user.type(input, '明天上午九点开会');

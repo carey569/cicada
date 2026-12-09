@@ -22,7 +22,7 @@ export function CaptureTimeline() {
   } else if (timeline.error !== null) {
     serverPart = <ErrorState error={timeline.error} onRetry={timeline.refetch} />;
   } else if (timeline.isEmpty && pending.length === 0) {
-    serverPart = <Empty message="还没有记录。写点什么，或者按住说话试试。" />;
+    serverPart = <Empty message="还没有记录。写点什么，或者点「点击录音」说几句。" />;
   } else {
     serverPart = (
       <>

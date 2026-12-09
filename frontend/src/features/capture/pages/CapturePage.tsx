@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { showToast } from '../../../shared/lib/toast';
 import { Icon } from '../../../shared/ui/Icon';
 import { PageHeader } from '../../../shared/ui/PageHeader';
 import { AttachmentSheet } from '../components/AttachmentSheet';
@@ -14,20 +15,14 @@ interface Attachment {
   previewUrl: string | undefined;
 }
 
-/** 记（默认首页）：输入框、按住说话、拍照 / 选文件，下方是最近记录时间线。 */
+/** 记（默认首页）：输入框、点击录音、拍照 / 选文件，下方是最近记录时间线。 */
 export function CapturePage() {
   const draft = useCaptureDraft();
   const queue = useOfflineQueue();
   const actions = useCaptureActions();
   const recorder = useRecorder({ onAutoStop: (result) => void actions.saveRecording(result) });
-  const [tapMode, setTapMode] = useState(false);
   const [attachment, setAttachment] = useState<Attachment | undefined>(undefined);
   const [isSavingFile, setIsSavingFile] = useState(false);
-
-  // 录音结束（完成、取消、自动停止、权限被拒）后退出点按模式
-  const recorderActive =
-    recorder.state.status === 'recording' || recorder.state.status === 'requesting';
-  if (tapMode && !recorderActive) setTapMode(false);
 
   const handleSave = (): void => {
     const text = draft.text;
@@ -36,16 +31,11 @@ export function CapturePage() {
     });
   };
 
-  const handleTapDone = (): void => {
-    setTapMode(false);
+  const handleRecordDone = (): void => {
     void recorder.stop().then((result) => {
       if (result) void actions.saveRecording(result);
+      else showToast('录音太短，已丢弃');
     });
-  };
-
-  const handleTapCancel = (): void => {
-    setTapMode(false);
-    recorder.cancel();
   };
 
   const handleFileChosen = (file: File): void => {
@@ -87,11 +77,8 @@ export function CapturePage() {
         onTextChange={draft.setText}
         onSave={handleSave}
         recorder={recorder}
-        tapMode={tapMode}
-        onTapMode={() => setTapMode(true)}
-        onTapDone={handleTapDone}
-        onTapCancel={handleTapCancel}
-        onRecorded={(result) => void actions.saveRecording(result)}
+        onRecordDone={handleRecordDone}
+        onRecordCancel={() => recorder.cancel()}
         onFileChosen={handleFileChosen}
       />
       <CaptureTimeline />
