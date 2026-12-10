@@ -14,13 +14,13 @@ const routes = [
   { path: '/reminders/:reminderId', element: <p>提醒详情</p> },
 ];
 
-/** 爸爸的农历生日：每年农历三月廿九 08:00，当前这一次是 2027-05-05 */
+/** 爸爸的农历生日：每年农历三月廿九 08:00，当前这一次是 2027-05-05（规则和线上一样带着钟点） */
 function lunarReminderDto(overrides: Record<string, unknown> = {}) {
   return reminderDto({
     id: '3',
     title: '爸爸农历生日',
     fireAt: '2026-12-10T00:00:00Z',
-    rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29',
+    rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29;BYHOUR=8;BYMINUTE=0',
     recurrenceLabel: '每年农历三月廿九 08:00',
     dueAt: '2027-05-05T00:00:00Z',
     nextFireAt: '2027-05-05T00:00:00Z',
@@ -129,7 +129,7 @@ describe('ReminderEditPage', () => {
     expect(await screen.findByText('重复规则无效：间隔不能小于 1 分钟')).toBeInTheDocument();
   });
 
-  it('编辑农历提醒：显示农历选项，改钟点时提交同一条农历规则', async () => {
+  it('编辑农历提醒：显示农历选项，改钟点时提交农历规则（不再带旧钟点）', async () => {
     let body: unknown;
     server.use(
       http.get('*/api/v1/reminders/3', () => ok(lunarReminderDto())),
@@ -152,6 +152,24 @@ describe('ReminderEditPage', () => {
       fireAt: '2027-05-05T09:00:00+08:00',
       rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29',
     });
+  });
+
+  it('编辑农历提醒只改标题时，不提交时间和规则', async () => {
+    let body: unknown;
+    server.use(
+      http.get('*/api/v1/reminders/3', () => ok(lunarReminderDto())),
+      http.patch('*/api/v1/reminders/3', async ({ request }) => {
+        body = await request.json();
+        return ok(lunarReminderDto());
+      }),
+    );
+    renderRoutes(routes, '/reminders/3/edit');
+    const user = userEvent.setup();
+    const title = await screen.findByLabelText('标题');
+    await user.type(title, '🎂');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('提醒详情')).toBeInTheDocument();
+    expect(body).toEqual({ title: '爸爸农历生日🎂' });
   });
 
   it('认不出的农历规则显示后端的描述', async () => {

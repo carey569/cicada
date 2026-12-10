@@ -23,6 +23,9 @@ describe('RRULE 与「重复」选项互转', () => {
     expect(rruleToRepeat('FREQ=WEEKLY;BYDAY=FR,MO,TU,WE,TH', monday, TZ)).toBe('weekdays');
     expect(rruleToRepeat('FREQ=WEEKLY;BYDAY=MO', monday, TZ)).toBe('weekly');
     expect(rruleToRepeat('FREQ=MONTHLY;BYMONTHDAY=14', monday, TZ)).toBe('monthly');
+    // 写死的钟点和提醒时间相同，不影响含义
+    expect(rruleToRepeat('FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=30', monday, TZ)).toBe('weekly');
+    expect(rruleToRepeat('FREQ=DAILY;BYHOUR=09;BYMINUTE=30;BYSECOND=0', monday, TZ)).toBe('daily');
     // UTC 是周日，但北京时间是周一
     expect(rruleToRepeat('FREQ=WEEKLY;BYDAY=MO', new Date('2026-12-13T17:00:00Z'), TZ)).toBe(
       'weekly',
@@ -31,7 +34,9 @@ describe('RRULE 与「重复」选项互转', () => {
 
   it('无法识别的 RRULE 归为「自定义」', () => {
     expect(rruleToRepeat('FREQ=WEEKLY;BYDAY=TU', monday, TZ)).toBe('custom');
-    expect(rruleToRepeat('FREQ=WEEKLY;BYDAY=MO;BYHOUR=9', monday, TZ)).toBe('custom');
+    // 钟点和提醒时间（09:30）不同，或一天多个钟点
+    expect(rruleToRepeat('FREQ=WEEKLY;BYDAY=MO;BYHOUR=10', monday, TZ)).toBe('custom');
+    expect(rruleToRepeat('FREQ=DAILY;BYHOUR=9,21', monday, TZ)).toBe('custom');
     expect(rruleToRepeat('FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=15', monday, TZ)).toBe('custom');
     expect(describeRrule('FREQ=HOURLY', monday, TZ)).toBe('自定义（FREQ=HOURLY）');
     expect(describeRrule('FREQ=WEEKLY;BYDAY=MO', monday, TZ)).toBe('每周一');
@@ -67,6 +72,8 @@ describe('农历重复', () => {
   it('RRULE → 选项', () => {
     expect(rruleToRepeat(yearly, birthday, TZ)).toBe('lunarYearly');
     expect(rruleToRepeat(`${yearly};SKIP=BACKWARD;INTERVAL=1`, birthday, TZ)).toBe('lunarYearly');
+    // 线上的生日提醒带着 BYHOUR=8;BYMINUTE=0（提醒时间就是 08:00）
+    expect(rruleToRepeat(`${yearly};BYHOUR=8;BYMINUTE=0`, birthday, TZ)).toBe('lunarYearly');
     expect(rruleToRepeat('FREQ=MONTHLY;RSCALE=CHINESE;BYMONTHDAY=29', birthday, TZ)).toBe(
       'lunarMonthly',
     );

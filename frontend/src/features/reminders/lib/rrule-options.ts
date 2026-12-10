@@ -1,4 +1,4 @@
-import { zonedWeekdayAndDay } from '../../../shared/lib/format-date';
+import { zonedDateParts } from '../../../shared/lib/format-date';
 import type { RepeatOption } from '../model';
 import { lunarDayName, lunarMonthName, toLunar, type LunarDate } from './lunar';
 
@@ -18,6 +18,7 @@ const IGNORED_KEYS = new Set(['WKST']);
 const DEFAULT_VALUES: ReadonlyMap<string, string> = new Map([
   ['INTERVAL', '1'],
   ['SKIP', 'BACKWARD'],
+  ['BYSECOND', '0'],
 ]);
 
 export function normalizeRrule(rrule: string): string {
@@ -37,13 +38,24 @@ function parseRrule(rrule: string): Map<string, string> {
   return parts;
 }
 
+/** 写死的钟点（如 BYHOUR=8;BYMINUTE=0）和提醒时间的钟点相同时不影响含义，去掉后再判断 */
+function dropSameClock(parts: Map<string, string>, hour: number, minute: number): void {
+  for (const [key, value] of [
+    ['BYHOUR', hour],
+    ['BYMINUTE', minute],
+  ] as const) {
+    const given = parts.get(key);
+    if (given !== undefined && /^\d+$/.test(given) && Number(given) === value) parts.delete(key);
+  }
+}
+
 function onlyKeys(parts: Map<string, string>, keys: readonly string[]): boolean {
   return parts.size === keys.length && keys.every((key) => parts.has(key));
 }
 
 /** 提醒时间在提醒时区里对应的农历日期；超出农历数据范围时返回 undefined。 */
 export function lunarDateOf(date: Date, timeZone: string): LunarDate | undefined {
-  const { year, month, monthDay } = zonedWeekdayAndDay(date, timeZone);
+  const { year, month, monthDay } = zonedDateParts(date, timeZone);
   return toLunar(year, month, monthDay);
 }
 
@@ -80,6 +92,8 @@ export function rruleToRepeat(
 ): RepeatOption {
   if (rrule === undefined || normalizeRrule(rrule) === '') return 'none';
   const parts = parseRrule(rrule);
+  const { month, weekday, monthDay, hour, minute } = zonedDateParts(date, timeZone);
+  dropSameClock(parts, hour, minute);
   const rscale = parts.get('RSCALE');
   if (rscale !== undefined) {
     return rscale === LUNAR_SCALE
@@ -87,7 +101,6 @@ export function rruleToRepeat(
       : 'custom';
   }
   const freq = parts.get('FREQ');
-  const { month, weekday, monthDay } = zonedWeekdayAndDay(date, timeZone);
   if (freq === 'DAILY' && onlyKeys(parts, ['FREQ'])) return 'daily';
   if (freq === 'WEEKLY' && onlyKeys(parts, ['FREQ', 'BYDAY'])) {
     const days = (parts.get('BYDAY') ?? '').split(',').sort().join(',');
@@ -122,7 +135,7 @@ export function repeatToRrule(
   timeZone: string,
   customRrule = '',
 ): string | undefined {
-  const { month, weekday, monthDay } = zonedWeekdayAndDay(date, timeZone);
+  const { month, weekday, monthDay } = zonedDateParts(date, timeZone);
   if (option === 'none') return undefined;
   if (option === 'daily') return 'FREQ=DAILY';
   if (option === 'weekdays') return 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR';
@@ -146,7 +159,7 @@ export function describeRepeat(
   date: Date | undefined,
   timeZone: string,
 ): string {
-  const day = date === undefined ? undefined : zonedWeekdayAndDay(date, timeZone);
+  const day = date === undefined ? undefined : zonedDateParts(date, timeZone);
   const lunar = date === undefined ? undefined : lunarDateOf(date, timeZone);
   if (option === 'none') return '不重复';
   if (option === 'daily') return '每天';

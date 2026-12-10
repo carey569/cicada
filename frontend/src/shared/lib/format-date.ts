@@ -141,17 +141,26 @@ export function daysAgoDateValue(
   return format(target, 'yyyy-MM-dd');
 }
 
-/** 某时区下的年、月（1–12）、几号和星期几（0 = 周日），用于重复规则。 */
-export function zonedWeekdayAndDay(
+/** 某时区下的年、月（1–12）、几号、星期几（0 = 周日）和钟点，用于重复规则。 */
+export function zonedDateParts(
   date: Date,
   timeZone = getUserTimeZone(),
-): { year: number; month: number; monthDay: number; weekday: number } {
+): {
+  year: number;
+  month: number;
+  monthDay: number;
+  weekday: number;
+  hour: number;
+  minute: number;
+} {
   const zoned = inZone(date, timeZone);
   return {
     year: zoned.getFullYear(),
     month: zoned.getMonth() + 1,
     monthDay: zoned.getDate(),
     weekday: zoned.getDay(),
+    hour: zoned.getHours(),
+    minute: zoned.getMinutes(),
   };
 }
 
