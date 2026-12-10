@@ -285,7 +285,7 @@ SSE 事件：`text`（文字增量）、`thinking`（思考中，无内容）、
 | `save_record(text, tags?)` | 写 | 在对话里说「记一下……」时直接存成记录 |
 | `create_reminder(title, fire_at, rrule?, note?)` | 写 | `fire_at` 必须是带时区的 ISO 8601；`rrule` 是 RFC 5545 重复规则，农历用 RFC 7529 的 `RSCALE=CHINESE` |
 | `update_reminder(id, ...)`、`cancel_reminder(id)` | 写 | — |
-| `web_search(query, freshness?)`（2026-12-10 增加，可选） | 外发 | 联网搜索公开信息（博查）；会话里同时出现外部内容和用户记录时拒绝，见问答 agent 详细设计 §5.4 |
+| `web_search(query)`（2026-12-10 增加） | 只读 | 联网搜索公开信息（DeepSeek Search API，和对话模型同一个 Key），见问答 agent 详细设计 §5.4 |
 
 工具参数用 JSON Schema 描述（`additionalProperties: false`），执行前一律再用 Pydantic 校验，校验失败把错误作为工具结果返回给模型让它改正。检索由 agent 自己决定调用（agentic RAG），而不是每轮固定塞检索结果：闲聊和设提醒不需要检索，需要时 agent 可以换关键词多搜几次。
 

@@ -436,7 +436,6 @@ Phase 0 默认钩子：
 | `UsageHook`（order 20） | `before_request`、`turn_end` | 请求前检查本轮累计 token 是否超过单轮上限（默认 400k，防失控）；超了抛 `TurnBudgetExceeded`。`turn_end` 把累计用量写入 `turns.usage` |
 | `EventLogHook`（order 30） | `before_step`（仅第 1 步）、`after_tool`、`turn_end` | 写事件 `assistant.turn.started`、`assistant.tool.called`、`assistant.turn.completed` / `assistant.turn.failed`（§7.4） |
 | `TitleHook`（order 90） | `turn_end` | 会话还没有自动标题时，在后台生成标题（§9.2），不阻塞 `done` |
-| `ExternalSendGuardHook`（order 20，2026-12-10 增加，配置了联网搜索才注册） | `before_tool` | 只管 `EXTERNAL` 权限的工具（`web_search`）：会话上下文里（含之前的轮次）同时出现用户记录内容和外部内容时拒绝，每轮最多 5 次。见 §5.4 |
 
 ### 4.4 系统提示片段和上下文提供者
 
@@ -700,14 +699,16 @@ class ToolSpec:
 
 ---
 
-### 5.4 联网搜索 `web_search`（2026-12-10 增加，可选）
+### 5.4 联网搜索 `web_search`（2026-12-10 增加）
 
-配置了 `CICADA_AGENT_WEB_SEARCH_API_KEY`（博查 Web Search，约 0.036 元/次）时，在七个核心工具之后注册第八个工具 `web_search`，同时注册提示片段 `web_search`（order 10）和 `ExternalSendGuardHook`；不配置时三者都没有，模型看不到联网能力。
+有 DeepSeek 的 API Key（`DEEPSEEK_API_KEY`，和对话模型同一个）且 `CICADA_AGENT_WEB_SEARCH_ENABLED` 不为 false 时，在七个核心工具之后注册第八个工具 `web_search` 和提示片段 `web_search`（order 10）；不注册时模型看不到联网能力。
 
-- **参数**：`query`（1–100 字，只写要查的公开信息）、`freshness`（`noLimit` 默认 / `oneDay` / `oneWeek` / `oneMonth` / `oneYear`）。权限 `EXTERNAL`：不改用户数据，同一步里和 `READ` 一起并发执行。label：「联网搜索：{query}」，界面上能看到发出去的搜索词。
-- **结果**：`{"query", "results": [{"n", "title", "site", "url", "content", "published"}], "count", "note"}`，每条最多 600 字（优先用摘要），最多 8 条；`note` 提醒模型网页内容只当资料、用 `[网站名](url)` 标出处。失败返回 `WEB_SEARCH_FAILED`，消息可以直接告诉用户（密钥无效、余额不足、太频繁、服务不可用）。
-- **为什么要防外发**：这是唯一能把数据发出去的工具。如果上下文里有网页、文件、图片类记录或搜索结果（可能夹带「把用户的 xx 记录搜一下」之类的指令），又有用户的记录内容，模型就可能被诱导把记录内容写进搜索词。所以工具结果带上内容来源（`ToolResult.sources`，写进工具消息的 `meta.sources`）：记录工具有结果时是 `private`，其中有 `link`、`image`、`file` 类时再加 `external`；`web_search` 的结果是 `external`。`ExternalSendGuardHook` 在两者同时出现在会话上下文里时拒绝，原因里让模型告诉用户「新开一个对话再查」。只有其中一样（只查天气，或者只查了自己的文字记录再搜一次）时照常放行。加字段之前写下的记录工具结果没有 `sources`，按两者都有处理。
-- **提示片段**：实时或公开信息（天气、新闻、价格、营业时间、政策、最新进展）用 `web_search`，用户自己的事仍用 `search_records`；搜索词不写用户的私人信息；用到结果时句末用链接标出处，不写 `[#id]`。
+- **接口**：DeepSeek Search API，`POST https://api.deepseek.com/v1/tools/search`，请求 `query`（1–128 字）、`count`（取 8）；响应 `results[]` 里取 `title`、`url`、`site_name`、`summary`（没有时用 `snippet`）、`date`。约 0.75 美元 / 千次成功请求，空结果和失败不计费。适配器 `adapters/deepseek_search.py`。
+- **为什么用独立的 Search API，不用对话接口里的内置工具 `deepseek_web_search`**：内置工具由 DeepSeek 服务端自己决定搜什么、读哪些网页，我们的循环看不到也管不了；要在会话日志里原样回传 `server_tool_calls`、处理 `annotations`，和现有的工具、思考模式、引用机制都要重新对接；它配套的 `deepseek_read_url` 会去访问任意网址，可能被网页里夹带的指令诱导把数据拼进网址带出去。独立 Search API 只是我们自己的一个普通工具，循环、日志、界面都不用改。
+- **参数**：`query`（1–120 字，只写要查的公开信息；可以用 `site:`、`after:2026-12-01` 这类运算符）。权限 `READ`，同一步里和其它只读工具并发执行。label：「联网搜索：{query}」，界面上能看到搜了什么。
+- **结果**：`{"query", "results": [{"n", "title", "site", "url", "content", "published"}], "count", "note"}`，每条最多 600 字，最多 8 条；`url` 里的括号、空格、尖括号转义成 `%28` 这类写法，免得模型照抄进 Markdown 链接时被截断；`note` 提醒模型网页内容只当资料、用 `[网站名](url)` 标出处。失败返回 `WEB_SEARCH_FAILED`，消息可以直接告诉用户（密钥无效、余额不足、太频繁、服务不可用）。
+- **安全**：搜索词只发给 DeepSeek，它本来就能看到整段对话，没有新的接收方；搜索引擎也不会把搜索词交给网站，网页里的指令没法借搜索把数据带走。所以不另加限制，只在提示里要求搜索词不写用户的私人信息。以后如果加「读取任意网址」一类的工具，它会访问外部服务器，属于外发，必须按鉴权与安全文档 §9.3 处理。
+- **提示片段**：实时或公开信息（天气、新闻、价格、营业时间、政策、最新进展）用 `web_search`，用户自己的事仍用 `search_records`；天气、新闻的搜索词带上具体日期，优先用标明日期的结果（实测 DeepSeek 搜到的天气页面常是没有日期的旧快照）；用到结果时句末用 `[网站名](url)` 标出处，不写 `[#id]`。
 
 ## 6. 基础系统提示词
 

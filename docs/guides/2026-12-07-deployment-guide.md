@@ -118,7 +118,7 @@ vi .env
 | `VENUS_API_KEY` | 讯飞 Venus 模型网关的 API Key（向量化用，模型 `qwen/text-embedding-v4`） | 是 |
 | `ARK_API_KEY` | 火山方舟的 API Key（语音转写用，模型 `doubao-seed-2-0-mini-260428`；在方舟控制台开通该模型） | 是 |
 | `VOLC_ASR_API_KEY`、`VOLC_ASR_APP_ID`、`VOLC_ASR_ACCESS_TOKEN` | 备选：改用火山引擎豆包语音「大模型录音文件识别（极速版）」时才填（新版控制台填 API Key，旧版控制台填 APP ID + Access Token，二选一），同时要在 `models.yaml` 里启用 `volcengine-asr` 并把 `asr` 角色指过去 | 否 |
-| `BOCHA_API_KEY` | 博查 Web Search 的 API Key（open.bochaai.com 创建，约 0.036 元/次），问答联网搜索用；留空则问答不能联网 | 否 |
+| `CICADA_AGENT_WEB_SEARCH_ENABLED` | 问答能否联网搜索，默认 `true`。联网搜索调用 DeepSeek Search API，用的就是 `DEEPSEEK_API_KEY`（约 0.75 美元 / 千次，失败和空结果不计费） | 否 |
 | `BACKUP_*`、`DISK_ALERT_PERCENT` | 见第 6 节，先保持默认 | 否 |
 
 模型配置在仓库的 `backend/config/models.yaml`，Compose 把它只读挂进容器；启动前确认这个文件存在（不存在时 Docker 会在那个位置建一个空目录，后端启动失败）。

@@ -48,8 +48,6 @@ FAILURE_HINT = "这个工具已经连续失败，不要再重试，直接告诉�
 TOOL_FAILED_MESSAGE = "工具执行失败，请告诉用户稍后再试"
 SKIPPED_MESSAGE = "回答被截断，这个工具调用没有执行"
 _PROTECTED_KEYS = frozenset({"error", "notice", "hint", "truncated"})
-CONCURRENT_PERMISSIONS = frozenset({ToolPermission.READ, ToolPermission.EXTERNAL})
-"""同一步里可以并发执行的权限级别（不改用户数据）。"""
 
 
 class ModelStreamIncompleteError(RuntimeError):
@@ -116,20 +114,6 @@ def _longest_string(value: object) -> tuple[object, object, str] | None:
             else:
                 stack.append(child)
     return best
-
-
-def _tool_meta(call: PreparedCall, result: ToolResult) -> dict[str, object]:
-    """工具消息的 ``meta``：不发给模型；``sources`` 供 ``ExternalSendGuardHook`` 判断上下文里有什么。"""
-    meta: dict[str, object] = {
-        "tool": call.name,
-        "ok": result.ok,
-        "errorCode": result.error_code,
-        "durationMs": result.duration_ms,
-        "label": call.label,
-    }
-    if result.sources:
-        meta["sources"] = sorted(result.sources)
-    return meta
 
 
 def stop_reason_for(output: ModelOutput, closing: bool) -> StopReason:
@@ -292,7 +276,7 @@ class AgentLoop:
         reads = [
             i
             for i, p in enumerate(prepared)
-            if p.ok and p.spec is not None and p.spec.permission in CONCURRENT_PERMISSIONS
+            if p.ok and p.spec is not None and p.spec.permission is ToolPermission.READ
         ]
         outcomes = await asyncio.gather(*(self._execute(turn, prepared[i], hooks) for i in reads))
         results.update(zip(reads, outcomes, strict=True))
@@ -319,7 +303,13 @@ class AgentLoop:
                     role=Role.TOOL,
                     text=dumps_payload(payload),
                     tool_call_id=p.call_id,
-                    meta=_tool_meta(p, result),
+                    meta={
+                        "tool": p.name,
+                        "ok": result.ok,
+                        "errorCode": result.error_code,
+                        "durationMs": result.duration_ms,
+                        "label": p.label,
+                    },
                 )
             )
             turn.messages.append(message)

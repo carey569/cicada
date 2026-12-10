@@ -336,14 +336,14 @@ class WebPage:
         url: 网页地址。
         site: 网站名（没有时为域名）。
         content: 摘要（没有摘要时为片段）。
-        published_at: 发布时间；未知为 None。
+        published_on: 发布日期；未知为 None。
     """
 
     title: str
     url: str
     site: str
     content: str
-    published_at: datetime | None
+    published_on: date | None
 
 
 class WebSearchFailed(Exception):  # noqa: N818  端口契约里的名字（与 RecordNotFound 一致）
@@ -353,13 +353,8 @@ class WebSearchFailed(Exception):  # noqa: N818  端口契约里的名字（与 
 class WebSearch(Protocol):
     """联网搜索公开网页。"""
 
-    async def search(self, query: str, *, freshness: str, count: int) -> list[WebPage]:
+    async def search(self, query: str, *, count: int) -> list[WebPage]:
         """搜索。
-
-        Args:
-            query: 搜索词。
-            freshness: 时间范围：``noLimit``、``oneDay``、``oneWeek``、``oneMonth``、``oneYear``。
-            count: 最多几条。
 
         Raises:
             WebSearchFailed: 搜索失败。

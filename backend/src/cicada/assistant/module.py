@@ -3,7 +3,8 @@
 - 路由：``/conversations``（见 ``adapters/api/router.py``）。
 - 导出（``ctx.exports`` 里模块名 ``assistant``）：``data_export.dump``——
   ``async () -> list[tuple[str, bytes]]``，把全部会话导出成 Markdown + JSON。
-- 联网搜索：配置了 ``CICADA_AGENT_WEB_SEARCH_API_KEY``（博查）时注册 ``web_search``，不配置就没有。
+- 联网搜索：有 DeepSeek 的 API Key（``DEEPSEEK_API_KEY``，和对话模型同一个）时注册 ``web_search``，调用
+  DeepSeek Search API；``CICADA_AGENT_WEB_SEARCH_ENABLED=false`` 可以关掉。
 - 依赖（调用时才按名字查找，对构建顺序没有硬性要求）：``records`` 的 ``agent.search``、``agent.read``、
   ``agent.capture_text``；``reminders`` 的 ``create_reminder``、``update_reminder``、``cancel_reminder``、
   ``list_reminders``；模型网关 ``ctx.llm``（``agent`` 角色对话、``fast`` 角色生成标题）。
@@ -15,19 +16,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from cicada.assistant.adapters.api.errors import ERROR_CODES
 from cicada.assistant.adapters.api.router import build_router
 from cicada.assistant.adapters.db.uow import AssistantUnitOfWork
+from cicada.assistant.adapters.deepseek_search import DEFAULT_URL, DeepSeekWebSearch
 from cicada.assistant.adapters.llm.chat_model import RouterChatModel
 from cicada.assistant.adapters.llm.codec import DataclassToolCodec
 from cicada.assistant.adapters.llm.titles import RouterTitleGenerator
 from cicada.assistant.adapters.lunar import BoraxLunarCalendar
 from cicada.assistant.adapters.records import RecordsAdapter
 from cicada.assistant.adapters.reminders import RemindersAdapter
-from cicada.assistant.adapters.web_search import DEFAULT_URL, BochaWebSearch
 from cicada.assistant.app.cancel_turn import CancelTurn
 from cicada.assistant.app.conversations import (
     CreateConversation,
@@ -66,7 +67,9 @@ EXPORT_DUMP = "data_export.dump"
 class AssistantSettings(BaseSettings):
     """assistant 自己的配置（环境变量前缀 ``CICADA_AGENT_``）。"""
 
-    model_config = SettingsConfigDict(env_prefix="CICADA_AGENT_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="CICADA_AGENT_", env_file=".env", extra="ignore", populate_by_name=True
+    )
 
     max_steps: int = 20
     """一轮最多几次允许调用工具的请求。"""
@@ -86,17 +89,17 @@ class AssistantSettings(BaseSettings):
     shutdown_grace_s: float = 30.0
     ping_interval_s: float = 15.0
     """SSE 连接空闲时多久发一次 ``: ping``。"""
-    web_search_api_key: SecretStr | None = None
-    """博查 Web Search 的 API Key；不填（或填空）就不开联网搜索。"""
+    web_search_enabled: bool = True
+    """问答能否联网搜索（DeepSeek Search API）。"""
+    deepseek_api_key: SecretStr | None = Field(default=None, validation_alias="DEEPSEEK_API_KEY")
+    """DeepSeek 的 API Key（环境变量 ``DEEPSEEK_API_KEY``，和对话模型同一个）；没有就不开联网搜索。"""
     web_search_url: str = DEFAULT_URL
-    web_search_max_per_turn: int = 5
-    """一轮最多联网搜索几次。"""
 
     def web_search_key(self) -> str | None:
-        """去掉空白后的 API Key；没配置时为 None。"""
-        if self.web_search_api_key is None:
+        """开启联网搜索且有 API Key 时返回去掉空白的 Key，否则 None。"""
+        if not self.web_search_enabled or self.deepseek_api_key is None:
             return None
-        return self.web_search_api_key.get_secret_value().strip() or None
+        return self.deepseek_api_key.get_secret_value().strip() or None
 
 
 @dataclass(frozen=True)
@@ -199,11 +202,9 @@ def make_builder(
         searcher_web = web_search
         key = cfg.web_search_key()
         if searcher_web is None and key is not None:
-            searcher_web = BochaWebSearch(key, url=cfg.web_search_url)
+            searcher_web = DeepSeekWebSearch(key, url=cfg.web_search_url)
         if searcher_web is not None:
-            register_web_search(
-                components, search=searcher_web, max_per_turn=cfg.web_search_max_per_turn
-            )
+            register_web_search(components, search=searcher_web)
         # Phase 1 以后在这里注册记忆、准则等组件（循环代码不动），然后冻结。
         components.freeze(codec)
 

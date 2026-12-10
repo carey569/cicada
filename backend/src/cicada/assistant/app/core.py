@@ -6,7 +6,6 @@
 
 from .generate_title import GenerateTitle
 from .hooks.event_log import EventLogHook
-from .hooks.external_guard import ExternalSendGuardHook
 from .hooks.heartbeat import HeartbeatHook
 from .hooks.permission import PermissionHook
 from .hooks.title import TitleHook
@@ -77,10 +76,7 @@ def register_core(
     components.register_context(ClockProvider(lunar))
 
 
-def register_web_search(
-    components: AgentComponents, *, search: WebSearch, max_per_turn: int
-) -> None:
-    """注册联网搜索：``web_search`` 工具（排在核心工具之后）、提示片段和防外发的钩子。"""
+def register_web_search(components: AgentComponents, *, search: WebSearch) -> None:
+    """注册联网搜索：``web_search`` 工具（排在核心工具之后）和提示片段 ``web_search``。"""
     components.register_tool(web_search_tool(search))
     components.register_fragment(WebSearchFragment())
-    components.register_hook(ExternalSendGuardHook(max_per_turn))
