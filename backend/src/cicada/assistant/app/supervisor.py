@@ -6,6 +6,7 @@
 - 后台任务每隔 ``heartbeat_s`` 秒更新一次 ``turns.heartbeat_at``（每一步开始时也会更新）。
 - 「停止」：标记 ``cancel_requested`` 后取消任务；已经进入收尾的不再取消（收尾以数据库状态为准）。
 - 进程退出：最多等 ``shutdown_grace_s`` 秒让进行中的轮次结束，仍未结束的取消，按 ``failed / interrupted`` 收尾。
+- 确认：工具调用等用户确认时，确认接口经这里找到那一轮的 ``ApprovalGate``；会话详情也从这里取还在等待的确认。
 """
 
 import asyncio
@@ -13,7 +14,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from ..domain.model import TurnId
+from ..domain.model import ConversationId, TurnId
+from .kernel.approvals import PendingApproval
 from .kernel.events import TERMINAL_EVENTS, AgentEvent, TurnFailed
 from .ports import Clock, UnitOfWorkFactory
 from .run_turn import RunTurn, TurnControl
@@ -48,6 +50,7 @@ class Subscription:
 
 @dataclass
 class _TurnRun:
+    conversation_id: ConversationId
     control: TurnControl = field(default_factory=TurnControl)
     subscribers: set[Subscription] = field(default_factory=set)
     task: "asyncio.Task[None] | None" = None
@@ -91,7 +94,7 @@ class TurnSupervisor:
 
     def launch(self, started: StartedTurn) -> Subscription:
         """在后台运行一轮，返回第一个订阅者（订阅先于任务开始，不会漏事件）。"""
-        run = _TurnRun()
+        run = _TurnRun(started.turn.conversation_id)
         subscription = run.subscribe()
         self._runs[started.turn_id] = run
         run.task = asyncio.create_task(self._drive(started, run), name=f"turn-{started.turn_id}")
@@ -136,6 +139,20 @@ class TurnSupervisor:
             run.task.cancel()
         await asyncio.wait({run.task}, timeout=self._cancel_wait)
         return True
+
+    def resolve_approval(
+        self, conversation_id: ConversationId, turn_id: TurnId, call_id: str, allow: bool
+    ) -> bool:
+        """用户对一条确认点了「允许 / 不允许」；找不到（不在运行、已处理、已超时）时返回 False。"""
+        run = self._runs.get(turn_id)
+        if run is None or run.conversation_id != conversation_id:
+            return False
+        return run.control.approvals.resolve(call_id, allow)
+
+    def pending_approvals(self, turn_id: TurnId) -> list[PendingApproval]:
+        """这一轮还在等用户回应的确认。"""
+        run = self._runs.get(turn_id)
+        return [] if run is None else run.control.approvals.pending()
 
     async def wait(self, turn_id: TurnId) -> None:
         """等某一轮跑完（测试和排查用）。"""

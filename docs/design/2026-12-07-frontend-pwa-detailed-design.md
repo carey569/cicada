@@ -168,6 +168,7 @@
 └──────────────────────────────┘
 ```
 
+- **确认卡片**（2026-12-10 增加，`ApprovalCard`）：收到 `approval` 事件时，在工具状态下面显示「搜索词里可能有个人信息，要把它发给联网搜索吗？」、完整的搜索词（个人信息用 `<mark>` 标出），以及「类别：片段」列表和【不允许】【允许】两个按钮；点了调用 `POST .../approvals/{callId}`，之后显示结果（已允许 / 没有发送 / 超时没有确认）。刷新页面后从会话详情的 `pendingApprovals` 恢复卡片；已经过期时提示「这个确认已经处理过或已经过期」。
 - **新对话**：`/chat` 打开时是空白对话。第一次发送时先 `POST /api/v1/conversations` 拿到 ID，`navigate('/chat/:id', { replace: true })`，再发消息。`＋` 开始新对话。
 - **历史**：`☰` 打开抽屉，列出会话（标题、最后更新时间），分页加载。
 - **发送**：桌面端回车发送、`Shift + Enter` 换行；移动端点「发送」。发送后输入框清空，用户消息立即上屏。
@@ -545,7 +546,7 @@ export function toUserMessage(err: unknown): string;  // 未登记的错误码�
 |---|---|---|---|---|
 | `auth` | `LoginPage`、`LoginForm` | `useSession`、`useLogin`、`useLogout` | `fetchMe`、`login`、`logout` | `Session` |
 | `capture` | `CapturePage`、`CaptureComposer`、`RecordButton`、`RecordingBar`、`AttachmentSheet`、`CaptureTimeline`、`TimelineItem`、`PendingUploadItem`、`DetectedReminderCard` | `useCaptureDraft`、`useRecorder`、`useOfflineQueue`、`useCaptureTimeline`、`useRetryRecord` | `createTextRecord`、`uploadRecordFile`、`fetchRecentRecords`、`retryRecord` | `TimelineEntry`、`PendingCapture` |
-| `chat` | `ChatPage`、`ConversationDrawer`、`MessageList`、`UserMessage`、`AssistantMessage`、`MarkdownAnswer`、`CitationChip`、`CitationCard`、`ToolStatusLine`、`ReminderCard`、`ChatComposer`、`SuggestedQuestions` | `useConversation`、`useConversationList`、`useChatStream`、`useCreateConversation` | `createConversation`、`fetchConversation`、`fetchConversations`、`sendMessage`（返回事件流） | `Conversation`、`ChatMessage`、`ChatEvent`、`Citation` |
+| `chat` | `ChatPage`、`ConversationDrawer`、`MessageList`、`UserMessage`、`AssistantMessage`、`MarkdownAnswer`、`CitationChip`、`CitationCard`、`ToolStatusLine`、`ApprovalCard`、`ReminderCard`、`ChatComposer`、`SuggestedQuestions` | `useConversation`、`useConversationList`、`useChatStream`、`useResolveApproval`、`useCreateConversation` | `createConversation`、`fetchConversation`、`fetchConversations`、`sendMessage`（返回事件流） | `Conversation`、`ChatMessage`、`ChatEvent`、`Citation` |
 | `reminders` | `ReminderListPage`、`ReminderDetailPage`、`ReminderEditPage`、`ReminderRow`、`SnoozeSheet`、`ReminderForm`、`RepeatPicker`、`AdvancePicker` | `useReminderList`、`useReminder`、`useSaveReminder`、`useCompleteReminder`、`useSnoozeReminder`、`useCancelReminder` | `fetchReminders`、`fetchReminder`、`createReminder`、`updateReminder`、`completeReminder`、`snoozeReminder`、`deleteReminder` | `Reminder`、`ReminderStatus`、`RepeatOption` |
 | `library` | `RecordListPage`、`RecordDetailPage`、`SearchBar`、`KindFilter`、`DateRangeFilter`、`RecordListItem`、`RecordContentView`、`TagEditor` | `useRecordFilters`（读写 URL 参数）、`useRecordSearch`、`useRecord`、`useUpdateRecord`、`useDeleteRecord` | `searchRecords`、`fetchRecord`、`updateRecord`、`deleteRecord` | `Record`、`RecordKind`、`RecordStatus`、`RecordFilters` |
 | `settings` | `SettingsPage`、`PushSettings`、`PushPromptBanner`、`IosInstallGuide`、`UsageSummary`、`ThemeSwitch`、`ExportButton`、`AppVersion` | `usePushSubscription`、`usePushStatus`、`useUsageStats`、`useExport`、`useTheme` | `fetchVapidKey`、`createPushSubscription`、`deletePushSubscription`、`sendTestPush`、`fetchUsageStats`、`exportAll` | `PushStatus`、`UsageStats` |

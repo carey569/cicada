@@ -8,6 +8,7 @@ from .generate_title import GenerateTitle
 from .hooks.event_log import EventLogHook
 from .hooks.heartbeat import HeartbeatHook
 from .hooks.permission import PermissionHook
+from .hooks.privacy import PrivacyGuardHook
 from .hooks.title import TitleHook
 from .hooks.usage import UsageHook
 from .kernel.components import AgentComponents
@@ -16,6 +17,7 @@ from .ports import (
     Clock,
     EventLog,
     LunarCalendar,
+    PrivacyJudge,
     RecordSearch,
     RecordWriter,
     ReminderBook,
@@ -76,7 +78,11 @@ def register_core(
     components.register_context(ClockProvider(lunar))
 
 
-def register_web_search(components: AgentComponents, *, search: WebSearch) -> None:
-    """注册联网搜索：``web_search`` 工具（排在核心工具之后）和提示片段 ``web_search``。"""
+def register_web_search(
+    components: AgentComponents, *, search: WebSearch, privacy: PrivacyJudge
+) -> None:
+    """注册联网搜索：``web_search`` 工具（排在核心工具之后）、提示片段 ``web_search``，以及搜索词里有
+    个人信息时请用户确认的 ``PrivacyGuardHook``。"""
     components.register_tool(web_search_tool(search))
     components.register_fragment(WebSearchFragment())
+    components.register_hook(PrivacyGuardHook(privacy))

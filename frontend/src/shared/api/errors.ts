@@ -31,6 +31,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   MODEL_UNAVAILABLE: '模型服务暂时不可用，请稍后再试',
   TURN_IN_PROGRESS: '上一个问题还在回答中',
   TURN_NOT_FOUND: '这一轮对话不存在',
+  APPROVAL_NOT_PENDING: '这个确认已经处理过或已经过期',
   TURN_CANCELLED: '已停止',
   CONTEXT_TOO_LONG: '对话太长了，已经只保留最近几轮，请重新发送',
   // reminders / notifications

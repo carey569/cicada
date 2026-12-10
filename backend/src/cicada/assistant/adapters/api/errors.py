@@ -6,6 +6,7 @@
 """
 
 from cicada.assistant.domain.errors import (
+    ApprovalNotFoundError,
     ConversationNotFoundError,
     DuplicateTurnError,
     InvalidMessageError,
@@ -23,4 +24,5 @@ ERROR_CODES: dict[type[Exception], tuple[int, str]] = {
     TurnInProgressError: (409, "TURN_IN_PROGRESS"),
     DuplicateTurnError: (409, "CONFLICT"),
     TurnCancelledError: (409, "TURN_CANCELLED"),
+    ApprovalNotFoundError: (409, "APPROVAL_NOT_PENDING"),
 }

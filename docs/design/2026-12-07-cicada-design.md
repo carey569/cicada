@@ -273,7 +273,7 @@ turn_end 钩子
 安全上限：单轮最多 20 步；超出后让模型基于已有信息作答
 ```
 
-SSE 事件：`text`（文字增量）、`thinking`（思考中，无内容）、`tool_start` / `tool_end`（展示「正在检索…」）、`citation`（引用的记录 id 和摘要，供前端渲染卡片）、`approval`（Phase 4）、`done`（含 token 用量）、`error`。
+SSE 事件：`text`（文字增量）、`thinking`（思考中，无内容）、`tool_start` / `tool_end`（展示「正在检索…」）、`citation`（引用的记录 id 和摘要，供前端渲染卡片）、`approval` / `approval_end`（工具调用前请你确认；2026-12-10 起用于联网搜索词里有个人信息时）、`done`（含 token 用量）、`error`。
 
 #### 工具（MVP）
 

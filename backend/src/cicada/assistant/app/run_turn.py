@@ -16,10 +16,11 @@ import asyncio
 import logging
 from collections.abc import Callable
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..domain.errors import ContextTooLongError, ModelUnavailableError, TurnBudgetExceededError
 from ..domain.model import StopReason, Turn, TurnStatus
+from .kernel.approvals import ApprovalGate
 from .kernel.citations import RecordResolver
 from .kernel.components import AgentComponents
 from .kernel.context import TurnContext
@@ -47,10 +48,12 @@ class TurnControl:
     Attributes:
         cancel_requested: 用户点了「停止」（区分进程退出时的取消）。
         finishing: 已经进入收尾，不能再取消任务（收尾以数据库状态为准）。
+        approvals: 本轮等待用户确认的工具调用（确认接口经 ``TurnSupervisor`` 找到它）。
     """
 
     cancel_requested: bool = False
     finishing: bool = False
+    approvals: ApprovalGate = field(default_factory=ApprovalGate)
 
 
 def _failed(reason: StopReason, code: str, message: str, turn: Turn) -> TurnOutcome:
@@ -104,6 +107,7 @@ class RunTurn:
             resolver=RecordResolver(self._record_search),
             truncated_from=started.truncated_from,
             truncated=started.truncated,
+            approvals=control.approvals,
         )
         try:
             async with asyncio.timeout(self._timeout):

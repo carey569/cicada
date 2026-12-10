@@ -23,6 +23,7 @@ from tests.assistant.support import (
     make_env,
     parse_sse,
 )
+from tests.assistant.test_web_search import FakeJudge, FakeWebSearch
 from tests.conftest import ClientFactory
 
 pytestmark = pytest.mark.usefixtures("database")
@@ -433,3 +434,36 @@ async def test_context_too_long_shrinks_history_to_recent_turns(
         assert kept in joined
     for dropped in ("问题0", "问题1", "问题7"):
         assert dropped not in joined
+
+
+async def test_approval_over_http(client_factory: ClientFactory) -> None:
+    """搜索词里有手机号：SSE 发 approval，会话详情里能看到待确认，点「允许」后接着搜完。"""
+    search = FakeWebSearch()
+    async with make_env(client_factory, web_search=search, privacy_judge=FakeJudge()) as env:
+        cid = await env.create_conversation()
+        env.fake.script(
+            [make_tool_call("web_search", {"query": "13812345678 归属地"}, "w1"), "是合肥的号码"]
+        )
+        sending = asyncio.create_task(env.send(cid, "我记的那个号码是哪里的"))
+        running = None
+        for _ in range(500):
+            detail = envelope(await env.client.get(f"{BASE}/{cid}"), 200, "OK")
+            running = detail["turns"][0] if detail["turns"] else None
+            if running is not None and running["pendingApprovals"]:
+                break
+            await asyncio.sleep(0.01)
+        assert running is not None
+        [pending] = running["pendingApprovals"]
+        assert pending["callId"] == "w1"
+        assert pending["items"] == [{"text": "13812345678", "kind": "手机号"}]
+        url = f"{BASE}/{cid}/turns/{running['id']}/approvals/w1"
+        data = envelope(await env.client.post(url, json={"allow": True}), 200, "OK")
+        assert data == {"callId": "w1", "outcome": "allowed"}
+        envelope(await env.client.post(url, json={"allow": False}), 409, "APPROVAL_NOT_PENDING")
+        response = await asyncio.wait_for(sending, 5)
+        names = [e for e, _ in parse_sse(response.text)]
+        assert names.index("approval") < names.index("approval_end") < names.index("tool_end")
+        assert names[-1] == "done"
+        assert [q for q, _ in search.queries] == ["13812345678 归属地"]
+        detail = envelope(await env.client.get(f"{BASE}/{cid}"), 200, "OK")
+        assert detail["turns"][0]["pendingApprovals"] == []

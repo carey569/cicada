@@ -2,7 +2,8 @@
 ``after_tool``、``turn_end``。
 
 - ``before_request`` 只读：想让模型多看到东西，只能通过提示片段或上下文提供者（一定会被记进日志）。
-- ``before_tool`` 返回 allow / deny / ask；第一个非 allow 的生效。``ask`` 留给 Phase 4，现在按 deny 处理。
+- ``before_tool`` 返回 allow / deny / ask；第一个非 allow 的生效。``ask`` 时循环请用户确认
+  （``kernel/approvals.py``），一轮没有确认通道（``TurnContext.approvals`` 为 None）时按 deny 处理。
 - ``turn_end`` 在成功、失败、停止时都调用；钩子自己出错只记日志，不影响本轮结果。
 """
 
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 
 from ...domain.model import MessageId, StopReason, TurnStatus, Usage
 from ..ports import ModelRequest
+from .approvals import ApprovalRequest
 from .tools import ToolResult, ToolSpec
 
 if TYPE_CHECKING:
@@ -27,6 +29,9 @@ class ToolDecision:
 
     action: Literal["allow", "deny", "ask"]
     reason: str = ""
+    """deny：拒绝的原因；ask：用户不允许时给模型的提示（如「可以去掉个人信息后再搜」）。"""
+    request: ApprovalRequest | None = None
+    """ask：要用户确认的内容。"""
 
     @classmethod
     def allow(cls) -> "ToolDecision":
@@ -39,9 +44,9 @@ class ToolDecision:
         return cls("deny", reason)
 
     @classmethod
-    def ask(cls, reason: str) -> "ToolDecision":
-        """需要用户批准（Phase 4）。"""
-        return cls("ask", reason)
+    def ask(cls, reason: str, request: ApprovalRequest | None = None) -> "ToolDecision":
+        """先请用户确认；``reason`` 是用户不允许时给模型的提示。"""
+        return cls("ask", reason, request)
 
 
 @dataclass(frozen=True)

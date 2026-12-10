@@ -425,7 +425,7 @@ class AgentHook:
 ```
 
 - `before_request` 只读。想让模型多看到一些东西，只能通过提示片段（进 `turns.system_prompt`）或上下文提供者（进用户消息），这样内容一定会被记进日志。
-- `before_tool` 返回 `allow` / `deny(reason)` / `ask(reason)`。第一个返回非 `allow` 的钩子生效；`deny` 时把原因作为工具错误结果交给模型。`ask` 留给 Phase 4（需要你在前端点同意），Phase 0 没有高风险工具，遇到一律按 `deny` 处理。
+- `before_tool` 返回 `allow` / `deny(reason)` / `ask(reason, request)`。第一个返回非 `allow` 的钩子生效；`deny` 时把原因作为工具错误结果交给模型；`ask` 时循环请你确认（§5.5），`reason` 是你不允许时给模型的提示。同一步的调用先一起问钩子、一起等确认，再按「只读并发、写入按顺序」执行。
 - `turn_end` 在成功和失败时都调用；钩子自己出错只记日志，不影响本轮结果。
 
 Phase 0 默认钩子：
@@ -433,6 +433,7 @@ Phase 0 默认钩子：
 | 钩子 | 方法 | 做什么 |
 |---|---|---|
 | `PermissionHook`（order 10） | `before_tool` | `READ`、`WRITE_OWN` 放行；`HIGH_RISK` 拒绝，原因「此操作需要用户批准，当前版本不支持」 |
+| `PrivacyGuardHook`（order 20，2026-12-10 增加，和 `web_search` 一起注册） | `before_tool` | 联网搜索词里有你没在这一轮亲口说过的个人信息时返回 `ask`，请你确认，见 §5.5 |
 | `UsageHook`（order 20） | `before_request`、`turn_end` | 请求前检查本轮累计 token 是否超过单轮上限（默认 400k，防失控）；超了抛 `TurnBudgetExceeded`。`turn_end` 把累计用量写入 `turns.usage` |
 | `EventLogHook`（order 30） | `before_step`（仅第 1 步）、`after_tool`、`turn_end` | 写事件 `assistant.turn.started`、`assistant.tool.called`、`assistant.turn.completed` / `assistant.turn.failed`（§7.4） |
 | `TitleHook`（order 90） | `turn_end` | 会话还没有自动标题时，在后台生成标题（§9.2），不阻塞 `done` |
@@ -709,6 +710,34 @@ class ToolSpec:
 - **结果**：`{"query", "results": [{"n", "title", "site", "url", "content", "published"}], "count", "note"}`，每条最多 600 字，最多 8 条；`url` 里的括号、空格、尖括号转义成 `%28` 这类写法，免得模型照抄进 Markdown 链接时被截断；`note` 提醒模型网页内容只当资料、用 `[网站名](url)` 标出处。失败返回 `WEB_SEARCH_FAILED`，消息可以直接告诉用户（密钥无效、余额不足、太频繁、服务不可用）。
 - **安全**：搜索词只发给 DeepSeek，它本来就能看到整段对话，没有新的接收方；搜索引擎也不会把搜索词交给网站，网页里的指令没法借搜索把数据带走。所以不另加限制，只在提示里要求搜索词不写用户的私人信息。以后如果加「读取任意网址」一类的工具，它会访问外部服务器，属于外发，必须按鉴权与安全文档 §9.3 处理。
 - **提示片段**：实时或公开信息（天气、新闻、价格、营业时间、政策、最新进展）用 `web_search`，用户自己的事仍用 `search_records`；天气、新闻的搜索词带上具体日期，优先用标明日期的结果（实测 DeepSeek 搜到的天气页面常是没有日期的旧快照）；用到结果时句末用 `[网站名](url)` 标出处，不写 `[#id]`。
+
+### 5.5 发出去之前请你确认（2026-12-10 增加）
+
+目前只用在联网搜索：搜索词里有个人信息时，先在对话里弹出确认卡片，你点「允许」才发出去。正常的搜索（天气、新闻、景点）不打扰你。
+
+- **识别**（`PrivacyGuardHook`）：
+  - 号码类用规则识别（`domain/privacy.py`）：手机号、身份证号（校验码）、银行卡号（Luhn）、邮箱、车牌号。
+  - 其余交给 `fast` 角色判断（`adapters/llm/privacy.py`，结构化输出）：能对应到具体某个普通人的隐私，例如姓名加病情、具体到门牌的住址、收入和债务。公众人物、公共场所、不指向具体某人的一般问题（「糖尿病 饮食」）不算。模型给出的片段必须原样出现在搜索词里，否则丢掉。
+  - 你在这一轮消息里亲口说出的内容不算，你自己写进问题里，就是愿意拿去查。
+  - 模型判断失败或超过 10 秒，也请你确认（卡片上注明「隐私检查没有完成」）。
+  - 实测（2026-12-10，deepseek-flash 不思考）：15 个样例全部判对，每次 1–2 秒，偶尔 5 秒。
+- **等待**（`kernel/approvals.py` 的 `ApprovalGate`，每一轮一个，放在 `TurnControl` 里）：
+  - 循环先 `open` 登记，再发 `approval` 事件，然后等你回应，最多 5 分钟（`LoopSettings.approval_timeout_s`），超时按不允许处理。
+  - 确认只存在于运行这一轮的 API 进程内存里；进程重启时这一轮本来就会被标为中断。
+  - 等待期间心跳照常更新，单轮总时长上限（10 分钟）仍然有效。
+- **回应**：
+  - 接口：`POST /api/v1/conversations/{conversation_id}/turns/{turn_id}/approvals/{call_id}`，body `{"allow": true}`，返回 `{callId, outcome}`。
+  - 已经处理过、已经超时，或者那一轮已经结束时，返回 409 `APPROVAL_NOT_PENDING`。
+  - 会话详情里运行中的轮次带 `pendingApprovals`，刷新页面后照样能看到卡片并回应。
+- **结果交给模型**：
+  - 允许：照常执行。
+  - 不允许：工具结果 `USER_DENIED`「用户没有同意这次操作。可以去掉个人信息后再搜，或者直接用已有的信息回答。」
+  - 超时：`APPROVAL_EXPIRED`。
+  - 工具消息的 `meta.approval` 记下结果。
+  - 没有确认通道的轮次（`TurnContext.approvals` 为 None），`ask` 按拒绝处理。
+- **和 Phase 4 批准机制的关系**：这是鉴权与安全文档 §9.4 批准机制的第一个用处，事件、接口、等待方式以后可以给高风险工具沿用。和 §9.4 的不同：
+  - 过期时间是 5 分钟，§9.4 写的是 10 分钟；
+  - 批准绑定到运行中这一轮的调用 ID，参数在这一次调用里不会变，所以不另算参数哈希。
 
 ## 6. 基础系统提示词
 
@@ -1023,7 +1052,7 @@ sequenceDiagram
 
 1. **新增 `turns` 表**：共用约定第 2 节的表归属清单里 assistant 只有 `conversations`、`messages`，需要补上 `turns`（归属 assistant）。
 2. **SSE 事件清单不一致**：后端架构规范「流式和文件下载接口」一节列的事件缺 `turn` 和 `reminder`，应与共用约定第 6 节对齐。
-3. **批准事件**：总方案 §4.4 提到 Phase 4 的 `approval` 事件，共用约定第 6 节没有，到 Phase 4 再补；本文的 `before_tool` 已经预留了 `ask`。
+3. **批准事件**：已经用在联网搜索的个人信息确认（2026-12-10，§5.5），`approval` / `approval_end` 已补进共用约定第 6 节。
 4. **轮次分页接口**：`GET /api/v1/conversations/{conversation_id}/turns` 不在总方案 §4.2 的接口清单里，需要确认后补进去。
 5. **停止生成**：MVP 是否需要「停止」按钮？需要的话建议新增 `POST /api/v1/conversations/{conversation_id}/turns/{turn_id}/cancel`，轮次状态加 `cancelled`（同样整轮不进上下文）。
 6. **`reminder` 事件不带状态**：取消提醒时不发事件。是否给事件加 `status` 字段，让前端也能显示「已取消」卡片。

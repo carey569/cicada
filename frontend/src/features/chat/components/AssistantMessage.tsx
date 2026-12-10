@@ -1,19 +1,23 @@
 import { Button } from '../../../shared/ui/Button';
 import { ReminderCard } from '../../reminders';
 import type { DisplayTurn } from '../model';
+import { ApprovalCard } from './ApprovalCard';
 import { CitationCard } from './CitationCard';
 import { MarkdownAnswer } from './MarkdownAnswer';
 import { ToolStatusLine } from './ToolStatusLine';
 
 export interface AssistantMessageProps {
+  /** 确认卡片要用；新对话还没建好时为 undefined */
+  conversationId: string | undefined;
   turn: DisplayTurn;
   canRetry: boolean;
   onRetry: (userText: string) => void;
   onNewConversation: () => void;
 }
 
-/** 助手的回答：工具状态、思考中、正文、引用卡片、提醒卡片、停止 / 出错提示。 */
+/** 助手的回答：工具状态、待确认的操作、思考中、正文、引用卡片、提醒卡片、停止 / 出错提示。 */
 export function AssistantMessage({
+  conversationId,
   turn,
   canRetry,
   onRetry,
@@ -25,6 +29,16 @@ export function AssistantMessage({
       {turn.tools.map((tool) => (
         <ToolStatusLine key={tool.callId} tool={tool} />
       ))}
+      {conversationId !== undefined &&
+        turn.turnId !== undefined &&
+        turn.approvals.map((approval) => (
+          <ApprovalCard
+            key={approval.callId}
+            conversationId={conversationId}
+            turnId={turn.turnId ?? ''}
+            approval={approval}
+          />
+        ))}
       {waiting && (turn.thinking || turn.tools.length === 0) && (
         <p className="animate-pulse text-sm text-muted">思考中…</p>
       )}

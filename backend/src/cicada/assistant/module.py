@@ -25,6 +25,7 @@ from cicada.assistant.adapters.db.uow import AssistantUnitOfWork
 from cicada.assistant.adapters.deepseek_search import DEFAULT_URL, DeepSeekWebSearch
 from cicada.assistant.adapters.llm.chat_model import RouterChatModel
 from cicada.assistant.adapters.llm.codec import DataclassToolCodec
+from cicada.assistant.adapters.llm.privacy import RouterPrivacyJudge
 from cicada.assistant.adapters.llm.titles import RouterTitleGenerator
 from cicada.assistant.adapters.lunar import BoraxLunarCalendar
 from cicada.assistant.adapters.records import RecordsAdapter
@@ -46,6 +47,7 @@ from cicada.assistant.app.ports import (
     ChatModel,
     Clock,
     ModelCatalog,
+    PrivacyJudge,
     RecordSearch,
     RecordWriter,
     ReminderBook,
@@ -53,6 +55,7 @@ from cicada.assistant.app.ports import (
     UnitOfWork,
     WebSearch,
 )
+from cicada.assistant.app.resolve_approval import ResolveApproval
 from cicada.assistant.app.run_turn import RunTurn
 from cicada.assistant.app.session_log import SessionLog
 from cicada.assistant.app.start_turn import StartTurn
@@ -140,6 +143,7 @@ def make_builder(
     record_writer: RecordWriter | None = None,
     reminder_book: ReminderBook | None = None,
     web_search: WebSearch | None = None,
+    privacy_judge: PrivacyJudge | None = None,
     on_build: Callable[[AssistantParts], None] | None = None,
 ) -> ModuleBuilder:
     """返回 ``build`` 函数；测试可以替换时钟、模型、跨领域端口，并通过 ``on_build`` 拿到内部对象。"""
@@ -204,7 +208,11 @@ def make_builder(
         if searcher_web is None and key is not None:
             searcher_web = DeepSeekWebSearch(key, url=cfg.web_search_url)
         if searcher_web is not None:
-            register_web_search(components, search=searcher_web)
+            register_web_search(
+                components,
+                search=searcher_web,
+                privacy=privacy_judge or RouterPrivacyJudge(router),
+            )
         # Phase 1 以后在这里注册记忆、准则等组件（循环代码不动），然后冻结。
         components.freeze(codec)
 
@@ -249,11 +257,12 @@ def make_builder(
                 build_router(
                     create=CreateConversation(uow, model_catalog, clk),
                     list_conversations=ListConversations(uow),
-                    get_conversation=GetConversation(uow),
+                    get_conversation=GetConversation(uow, approvals=supervisor),
                     list_turns=ListTurns(uow),
                     start_turn=start_turn,
                     supervisor=supervisor,
                     cancel_turn=cancel_turn,
+                    resolve_approval=ResolveApproval(supervisor),
                     ping_interval_s=cfg.ping_interval_s,
                 )
             ],

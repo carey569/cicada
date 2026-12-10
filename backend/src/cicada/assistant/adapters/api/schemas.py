@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field, field_validator
 
 from cicada.assistant.app.conversations import ConversationDetail, ToolUse, TurnPage, TurnView
+from cicada.assistant.app.kernel.approvals import ApprovalOutcome, PendingApproval
 from cicada.assistant.app.ports import ConversationSummary
 from cicada.assistant.domain.model import (
     MAX_MESSAGE_CHARS,
@@ -111,6 +112,25 @@ class TurnErrorOut(ApiModel):
     message: str
 
 
+class SensitiveItemOut(ApiModel):
+    """要发出去的内容里的一处个人信息。"""
+
+    text: str = Field(description="原样出现在 content 里的片段")
+    kind: str = Field(description="类别，如「手机号」「姓名+病情」")
+
+
+class ApprovalOut(ApiModel):
+    """请用户确认的一次工具调用（SSE ``approval`` 事件，也出现在运行中轮次的 ``pendingApprovals`` 里）。"""
+
+    call_id: str
+    name: str = Field(description="工具名，如 web_search")
+    question: str = Field(description="问用户的话")
+    content: str = Field(description="实际要发出去的内容（如完整的搜索词）")
+    items: list[SensitiveItemOut] = Field(description="其中的个人信息，界面上标出来")
+    note: str = Field(description="补充说明，如隐私检查没有完成；没有时为空字符串")
+    timeout_seconds: int = Field(description="多久不回应按不允许处理")
+
+
 class TurnOut(ApiModel):
     """一轮。"""
 
@@ -124,6 +144,10 @@ class TurnOut(ApiModel):
     error: TurnErrorOut | None
     started_at: datetime
     finished_at: datetime | None
+    pending_approvals: list[ApprovalOut] = Field(
+        default_factory=list,
+        description="还在等用户确认的工具调用（只出现在会话详情里运行中的轮次上）",
+    )
 
 
 class ConversationDetailOut(ApiModel):
@@ -181,6 +205,26 @@ class ToolEndEventOut(ApiModel):
     call_id: str
     name: str
     ok: bool
+
+
+class ApprovalEndEventOut(ApiModel):
+    """``approval_end``：用户回应了确认，或者超时。"""
+
+    call_id: str
+    outcome: Literal["allowed", "denied", "expired"]
+
+
+class ResolveApprovalIn(ApiModel):
+    """回应一条确认。"""
+
+    allow: bool = Field(description="true 允许，false 不允许")
+
+
+class ResolveApprovalOut(ApiModel):
+    """记下的结果。"""
+
+    call_id: str
+    outcome: Literal["allowed", "denied"]
 
 
 class UsageOut(ApiModel):
@@ -256,6 +300,27 @@ def _tool_out(tool: ToolUse) -> ToolUseOut:
     return ToolUseOut(name=tool.name, label=tool.label, ok=tool.ok)
 
 
+def approval_out(approval: PendingApproval) -> ApprovalOut:
+    """一条确认 → 响应。"""
+    request = approval.request
+    return ApprovalOut(
+        call_id=approval.call_id,
+        name=approval.tool,
+        question=request.question,
+        content=request.content,
+        items=[SensitiveItemOut(text=i.text, kind=i.kind) for i in request.items],
+        note=request.note,
+        timeout_seconds=round(approval.timeout_s),
+    )
+
+
+def resolve_out(call_id: str, outcome: ApprovalOutcome) -> ResolveApprovalOut:
+    """回应结果 → 响应。"""
+    return ResolveApprovalOut(
+        call_id=call_id, outcome="allowed" if outcome is ApprovalOutcome.ALLOWED else "denied"
+    )
+
+
 def turn_out(view: TurnView) -> TurnOut:
     """一轮 → 响应。"""
     error = None
@@ -272,6 +337,7 @@ def turn_out(view: TurnView) -> TurnOut:
         error=error,
         started_at=_utc(view.started_at),
         finished_at=_utc_or_none(view.finished_at),
+        pending_approvals=[approval_out(a) for a in view.pending_approvals],
     )
 
 

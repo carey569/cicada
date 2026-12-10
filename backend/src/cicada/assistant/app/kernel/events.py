@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from ...domain.model import CitationRef, ConversationId, MessageId, ReminderRef, TurnId, Usage
+from .approvals import ApprovalOutcome, ApprovalRequest
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,24 @@ class ToolFinished:
 
 
 @dataclass(frozen=True)
+class ApprovalRequested:
+    """一个工具调用要先请用户确认（循环在等回应）。"""
+
+    call_id: str
+    name: str
+    request: ApprovalRequest
+    timeout_s: float
+
+
+@dataclass(frozen=True)
+class ApprovalResolved:
+    """用户回应了确认，或者超时。"""
+
+    call_id: str
+    outcome: ApprovalOutcome
+
+
+@dataclass(frozen=True)
 class CitationFound:
     """回答里引用了一条记录（同一轮同一记录只发一次）。"""
 
@@ -79,6 +98,8 @@ type AgentEvent = (
     | TextChunk
     | ToolStarted
     | ToolFinished
+    | ApprovalRequested
+    | ApprovalResolved
     | CitationFound
     | ReminderChanged
     | TurnDone

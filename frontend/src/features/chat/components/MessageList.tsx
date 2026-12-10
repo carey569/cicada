@@ -6,6 +6,7 @@ import { SuggestedQuestions } from './SuggestedQuestions';
 import { UserMessage } from './UserMessage';
 
 export interface MessageListProps {
+  conversationId: string | undefined;
   turns: DisplayTurn[];
   isStreaming: boolean;
   hasEarlier: boolean;
@@ -20,6 +21,7 @@ const STICK_TO_BOTTOM_PX = 120;
 
 /** 消息列表：用户消息 + 助手回答；新内容到达时，如果已经在底部附近就跟着滚动。 */
 export function MessageList({
+  conversationId,
   turns,
   isStreaming,
   hasEarlier,
@@ -68,6 +70,7 @@ export function MessageList({
             <div key={turn.key} className="flex flex-col gap-3">
               <UserMessage text={turn.userText} />
               <AssistantMessage
+                conversationId={conversationId}
                 turn={turn}
                 canRetry={!isStreaming}
                 onRetry={onRetry}

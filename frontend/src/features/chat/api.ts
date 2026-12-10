@@ -12,6 +12,8 @@ type TurnDto = components['schemas']['TurnOut'];
 type TurnPageDto = components['schemas']['Page_TurnOut_'];
 type CancelTurnDto = components['schemas']['CancelTurnOut'];
 type SendMessageRequest = components['schemas']['SendMessageIn'];
+type ResolveApprovalRequest = components['schemas']['ResolveApprovalIn'];
+type ResolveApprovalDto = components['schemas']['ResolveApprovalOut'];
 
 const UNTITLED = '新对话';
 export const CONVERSATION_PAGE_SIZE = 20;
@@ -36,6 +38,7 @@ function toTurn(dto: TurnDto): ChatTurn {
     })),
     error: dto.error ?? undefined,
     startedAt: new Date(dto.startedAt),
+    pendingApprovals: (dto.pendingApprovals ?? []).map((a) => ({ ...a, outcome: 'pending' })),
   };
 }
 
@@ -119,12 +122,46 @@ export async function cancelTurn(
   return { turnId: dto.turnId, status: dto.status };
 }
 
+/**
+ * POST /api/v1/conversations/{conversation_id}/turns/{turn_id}/approvals/{call_id}：
+ * 回应一条确认（允许 / 不允许）。已经处理过或过期时是 409 APPROVAL_NOT_PENDING。
+ */
+export async function resolveApproval(
+  conversationId: string,
+  turnId: string,
+  callId: string,
+  allow: boolean,
+): Promise<'allowed' | 'denied'> {
+  const body: ResolveApprovalRequest = { allow };
+  const dto = await request<ResolveApprovalDto>(
+    conversationUrl(
+      conversationId,
+      `/turns/${encodeURIComponent(turnId)}/approvals/${encodeURIComponent(callId)}`,
+    ),
+    { method: 'POST', body },
+  );
+  return dto.outcome;
+}
+
 // ---------- SSE 事件 ----------
 
 const turnData = z.object({ conversationId: z.string(), turnId: z.string() });
 const textData = z.object({ delta: z.string() });
 const toolStartData = z.object({ callId: z.string(), name: z.string(), label: z.string() });
 const toolEndData = z.object({ callId: z.string(), name: z.string(), ok: z.boolean() });
+const approvalData = z.object({
+  callId: z.string(),
+  name: z.string(),
+  question: z.string(),
+  content: z.string(),
+  items: z.array(z.object({ text: z.string(), kind: z.string() })),
+  note: z.string(),
+  timeoutSeconds: z.number(),
+});
+const approvalEndData = z.object({
+  callId: z.string(),
+  outcome: z.enum(['allowed', 'denied', 'expired']),
+});
 const citationData = z.object({
   recordId: z.string(),
   kind: z.string(),
@@ -170,6 +207,10 @@ export function parseChatEvent(message: SseMessage): ChatEvent | undefined {
       return { type: 'tool_start', ...parse(toolStartData, message.data) };
     case 'tool_end':
       return { type: 'tool_end', ...parse(toolEndData, message.data) };
+    case 'approval':
+      return { type: 'approval', ...parse(approvalData, message.data) };
+    case 'approval_end':
+      return { type: 'approval_end', ...parse(approvalEndData, message.data) };
     case 'citation': {
       const data = parse(citationData, message.data);
       return { type: 'citation', ...data, createdAt: new Date(data.createdAt) };

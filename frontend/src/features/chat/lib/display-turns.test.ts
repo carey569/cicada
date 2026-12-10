@@ -13,6 +13,7 @@ function serverTurn(id: string, status: ChatTurn['status'], answer = ''): ChatTu
     reminders: [],
     error: undefined,
     startedAt: new Date('2026-12-07T10:00:00Z'),
+    pendingApprovals: [],
   };
 }
 
@@ -29,6 +30,7 @@ function pendingWith(
       text,
       thinking: false,
       tools: [],
+      approvals: [],
       citations: [],
       reminders: [],
       status,

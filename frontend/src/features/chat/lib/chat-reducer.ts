@@ -20,6 +20,7 @@ function emptyAnswer(): PendingAnswer {
     text: '',
     thinking: false,
     tools: [],
+    approvals: [],
     citations: [],
     reminders: [],
     status: 'streaming',
@@ -48,6 +49,23 @@ function applyEvent(answer: PendingAnswer, event: ChatEvent): PendingAnswer {
         ...answer,
         tools: answer.tools.map((tool) =>
           tool.callId === event.callId ? { ...tool, ok: event.ok } : tool,
+        ),
+      };
+    case 'approval': {
+      const { type: _type, ...approval } = event;
+      return {
+        ...answer,
+        approvals: [
+          ...answer.approvals.filter((a) => a.callId !== approval.callId),
+          { ...approval, outcome: 'pending' },
+        ],
+      };
+    }
+    case 'approval_end':
+      return {
+        ...answer,
+        approvals: answer.approvals.map((a) =>
+          a.callId === event.callId ? { ...a, outcome: event.outcome } : a,
         ),
       };
     case 'citation': {

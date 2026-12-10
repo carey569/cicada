@@ -14,6 +14,7 @@ from ...domain.model import (
     Turn,
     TurnId,
 )
+from .approvals import ApprovalGate
 from .citations import RecordResolver
 
 
@@ -30,6 +31,8 @@ class LoopSettings:
     """本轮累计 token 上限（防失控）。"""
     failure_hint_after: int = 3
     """同一轮同一工具第几次失败时加提示。"""
+    approval_timeout_s: float = 300.0
+    """等用户确认最多多久，超时按不允许处理。"""
 
 
 @dataclass
@@ -46,6 +49,7 @@ class TurnContext:
         started_at: 本轮开始的时间（UTC）。
         resolver: 引用补全。
         truncated_from: 本轮开始时历史截断前的起点（写事件用）。
+        approvals: 请用户确认的通道；None 时需要确认的调用一律拒绝。
     """
 
     conversation: Conversation
@@ -58,6 +62,7 @@ class TurnContext:
     resolver: RecordResolver
     truncated_from: TurnId | None = None
     truncated: bool = False
+    approvals: ApprovalGate | None = None
     citations: list[CitationRef] = field(default_factory=list)
     reminders: list[ReminderRef] = field(default_factory=list)
     invalid_citations: int = 0

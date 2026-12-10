@@ -119,7 +119,7 @@ Phase 1+ 的任务类型由对应文档定义，同样遵守这个格式。
 | 领域 | 错误码 |
 |---|---|
 | records | `RECORD_NOT_FOUND`、`RECORD_NOT_RETRYABLE`、`RECORD_CONTENT_IMMUTABLE`、`FILE_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`AUDIO_TOO_LONG`；只出现在记录 `error.code` 字段里的：`RECORD_FILE_MISSING`、`RECORD_PROCESSING_FAILED` |
-| assistant | `CONVERSATION_NOT_FOUND`、`MODEL_UNAVAILABLE`、`TURN_IN_PROGRESS`、`TURN_NOT_FOUND`、`TURN_CANCELLED`、`CONTEXT_TOO_LONG`（后两个只出现在 SSE 的 `error` 事件） |
+| assistant | `CONVERSATION_NOT_FOUND`、`MODEL_UNAVAILABLE`、`TURN_IN_PROGRESS`、`TURN_NOT_FOUND`、`APPROVAL_NOT_PENDING`、`TURN_CANCELLED`、`CONTEXT_TOO_LONG`（后两个只出现在 SSE 的 `error` 事件） |
 | reminders | `REMINDER_NOT_FOUND`、`REMINDER_IN_PAST`、`REMINDER_INVALID_RRULE`、`REMINDER_NOT_ACTIVE` |
 | notifications | `PUSH_SUBSCRIPTION_NOT_FOUND`、`PUSH_NOT_CONFIGURED` |
 | identity | `LOGIN_FAILED`、`LOGIN_THROTTLED`、`PASSWORD_NOT_SET`、`CSRF_CHECK_FAILED` |
@@ -173,6 +173,8 @@ Phase 1+ 的任务类型由对应文档定义，同样遵守这个格式。
 | `text` | `{delta}` | 回答的文字增量 |
 | `tool_start` | `{callId, name, label}` | `label` 是给人看的说明，如「正在检索记录：跑步」 |
 | `tool_end` | `{callId, name, ok}` | — |
+| `approval` | `{callId, name, question, content, items: [{text, kind}], note, timeoutSeconds}` | 2026-12-10 增加：这个工具调用要先请你确认（目前只有联网搜索词里有个人信息时），前端显示确认卡片；用 `POST .../turns/{turnId}/approvals/{callId}` 回应 |
+| `approval_end` | `{callId, outcome}` | 确认的结果：`allowed` / `denied` / `expired`（超时按不允许处理） |
 | `citation` | `{recordId, kind, title, snippet, createdAt}` | 回答中引用的记录，前端渲染成卡片；同一记录只发一次 |
 | `reminder` | `{reminderId, title, nextFireAt, rrule}` | 本轮创建或修改了提醒，前端显示提醒卡片 |
 | `done` | `{messageId, usage: {inputTokens, cacheHitTokens, outputTokens}}` | 最后一条事件 |

@@ -78,6 +78,7 @@ export function ChatPage() {
   } else {
     body = (
       <MessageList
+        conversationId={conversationId}
         turns={turns}
         isStreaming={chat.isStreaming}
         hasEarlier={earlier.hasMore}

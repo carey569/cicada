@@ -59,7 +59,8 @@ test.describe('问', () => {
     await ask(page, '明天提醒我给妈妈打电话');
     const card = page.getByRole('link', { name: /已设提醒/ });
     await expect(card).toBeVisible();
-    await expect(page.getByText('已经帮你设好提醒')).toBeVisible();
+    // 回答刚完成时，读屏用的播报区里也有同一段文字，只看正文那一处
+    await expect(page.getByRole('paragraph').filter({ hasText: '已经帮你设好提醒' })).toBeVisible();
 
     await card.click();
     await expect(page).toHaveURL(/\/reminders\/\d+$/);

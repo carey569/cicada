@@ -177,4 +177,80 @@ describe('ChatPage', () => {
     renderRoutes(routes, `/chat?prefill=${encodeURIComponent('关于这条记录 [#5]：')}`);
     expect(await screen.findByRole('textbox', { name: '问题' })).toHaveValue('关于这条记录 [#5]：');
   });
+
+  it('联网搜索词里有个人信息：显示确认卡片，点「允许」后调用确认接口，结果随事件更新', async () => {
+    const user = userEvent.setup();
+    const sse = controlledEventStream();
+    let body: unknown;
+    server.use(
+      http.get('*/api/v1/conversations/17', () => ok(detail([]))),
+      http.post('*/api/v1/conversations/17/messages', () => sse.response()),
+      http.post('*/api/v1/conversations/17/turns/t1/approvals/w1', async ({ request }) => {
+        body = await request.json();
+        return ok({ callId: 'w1', outcome: 'allowed' });
+      }),
+    );
+    renderRoutes(routes, '/chat/17');
+    await user.type(await screen.findByRole('textbox', { name: '问题' }), '那个号码是哪里的？');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    sse.send('turn', { conversationId: '17', turnId: 't1' });
+    sse.send('tool_start', {
+      callId: 'w1',
+      name: 'web_search',
+      label: '联网搜索：13812345678 归属地',
+    });
+    sse.send('approval', {
+      callId: 'w1',
+      name: 'web_search',
+      question: '搜索词里可能有个人信息，要把它发给联网搜索吗？',
+      content: '13812345678 归属地',
+      items: [{ text: '13812345678', kind: '手机号' }],
+      note: '',
+      timeoutSeconds: 300,
+    });
+    const card = await screen.findByRole('region', { name: '需要你确认' });
+    expect(card).toHaveTextContent('搜索词里可能有个人信息，要把它发给联网搜索吗？');
+    expect(card).toHaveTextContent('手机号：13812345678');
+    expect(card).toHaveTextContent('5 分钟内不处理就不发送');
+    await user.click(screen.getByRole('button', { name: '允许' }));
+    await waitFor(() => expect(body).toEqual({ allow: true }));
+    expect(await screen.findByText('已允许，继续搜索')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '允许' })).not.toBeInTheDocument();
+
+    sse.send('approval_end', { callId: 'w1', outcome: 'allowed' });
+    sse.send('tool_end', { callId: 'w1', name: 'web_search', ok: true });
+    sse.send('text', { delta: '是合肥的号码' });
+    sse.send('done', {
+      messageId: 'm1',
+      usage: { inputTokens: 1, cacheHitTokens: 0, outputTokens: 1 },
+    });
+    sse.close();
+    expect((await screen.findAllByText('是合肥的号码')).length).toBeGreaterThan(0);
+  });
+
+  it('刷新页面后，运行中的轮次仍显示待确认的卡片；已过期时提示', async () => {
+    const user = userEvent.setup();
+    const pending = {
+      callId: 'w1',
+      name: 'web_search',
+      question: '搜索词里可能有个人信息，要把它发给联网搜索吗？',
+      content: '张伟 糖尿病 用药',
+      items: [{ text: '张伟', kind: '姓名+病情' }],
+      note: '',
+      timeoutSeconds: 300,
+    };
+    server.use(
+      http.get('*/api/v1/conversations/17', () =>
+        ok(detail([turn('running', '', { pendingApprovals: [pending] })])),
+      ),
+      http.post('*/api/v1/conversations/17/turns/t1/approvals/w1', () =>
+        fail('APPROVAL_NOT_PENDING', 409),
+      ),
+    );
+    renderRoutes(routes, '/chat/17');
+    const card = await screen.findByRole('region', { name: '需要你确认' });
+    expect(card).toHaveTextContent('张伟 糖尿病 用药');
+    await user.click(screen.getByRole('button', { name: '不允许' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('这个确认已经处理过或已经过期');
+  });
 });

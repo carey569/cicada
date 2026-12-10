@@ -7,6 +7,8 @@
 | ``TextChunk`` | ``text`` | ``{delta}`` |
 | ``ToolStarted`` | ``tool_start`` | ``{callId, name, label}`` |
 | ``ToolFinished`` | ``tool_end`` | ``{callId, name, ok}`` |
+| ``ApprovalRequested`` | ``approval`` | ``{callId, name, question, content, items: [{text, kind}], note, timeoutSeconds}`` |
+| ``ApprovalResolved`` | ``approval_end`` | ``{callId, outcome}``（``allowed`` / ``denied`` / ``expired``） |
 | ``CitationFound`` | ``citation`` | ``{recordId, kind, title, snippet, createdAt}`` |
 | ``ReminderChanged`` | ``reminder`` | ``{reminderId, title, nextFireAt, rrule}`` |
 | ``TurnDone`` | ``done`` | ``{messageId, usage: {inputTokens, cacheHitTokens, outputTokens}}`` |
@@ -19,9 +21,12 @@
 import asyncio
 from collections.abc import AsyncGenerator
 
+from cicada.assistant.app.kernel.approvals import PendingApproval
 from cicada.assistant.app.kernel.events import (
     TERMINAL_EVENTS,
     AgentEvent,
+    ApprovalRequested,
+    ApprovalResolved,
     CitationFound,
     ReminderChanged,
     TextChunk,
@@ -37,12 +42,14 @@ from cicada.assistant.app.supervisor import Subscription
 from cicada.platform.api import encode_sse, encode_sse_comment, sse_error
 
 from .schemas import (
+    ApprovalEndEventOut,
     DoneEventOut,
     TextEventOut,
     ThinkingEventOut,
     ToolEndEventOut,
     ToolStartEventOut,
     TurnEventOut,
+    approval_out,
     citation_out,
     reminder_out,
     usage_out,
@@ -71,6 +78,14 @@ def encode_event(event: AgentEvent) -> bytes:
         case ToolFinished():
             return encode_sse(
                 "tool_end", ToolEndEventOut(call_id=event.call_id, name=event.name, ok=event.ok)
+            )
+        case ApprovalRequested():
+            pending = PendingApproval(event.call_id, event.name, event.request, event.timeout_s)
+            return encode_sse("approval", approval_out(pending))
+        case ApprovalResolved():
+            return encode_sse(
+                "approval_end",
+                ApprovalEndEventOut(call_id=event.call_id, outcome=event.outcome.value),
             )
         case CitationFound():
             return encode_sse("citation", citation_out(event.ref))

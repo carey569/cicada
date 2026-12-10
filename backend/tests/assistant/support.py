@@ -253,6 +253,8 @@ def app_builders(
     titles: FakeTitles | None = None,
     chat_model: Any = None,
     settings: AssistantSettings | None = None,
+    web_search: Any = None,
+    privacy_judge: Any = None,
 ) -> list[ModuleBuilder]:
     """notifications → reminders → 假 records → assistant。"""
     return [
@@ -269,6 +271,8 @@ def app_builders(
             titles=titles,
             chat_model=chat_model,
             settings=settings or AssistantSettings(_env_file=None),  # type: ignore[call-arg]
+            web_search=web_search,
+            privacy_judge=privacy_judge,
             on_build=captured.append,
         ),
     ]
@@ -284,6 +288,8 @@ async def make_env(
     settings_override: Settings | None = None,
     real_titles: bool = False,
     extra_builders: Sequence[ModuleBuilder] = (),
+    web_search: Any = None,
+    privacy_judge: Any = None,
 ) -> AsyncIterator[Env]:
     """创建应用，返回 ``Env``（``real_titles`` 时用 ``fast`` 角色真的生成标题）。"""
     clock = FakeClock(NOW)
@@ -299,6 +305,8 @@ async def make_env(
             titles=None if real_titles else titles,
             chat_model=chat_model,
             settings=settings,
+            web_search=web_search,
+            privacy_judge=privacy_judge,
         ),
     ]
     async with client_factory(builders, settings_override=settings_override) as client:

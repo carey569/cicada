@@ -11,12 +11,14 @@ const SERVER_STATUS: Readonly<Record<TurnStatus, AnswerStatus>> = {
 function fromServer(turn: ChatTurn): DisplayTurn {
   return {
     key: turn.id,
+    turnId: turn.id,
     userText: turn.userText,
     text: turn.answer,
     status: SERVER_STATUS[turn.status],
     thinking: false,
     // 会话日志里的工具调用和思考内容不展示
     tools: [],
+    approvals: turn.pendingApprovals,
     citations: turn.citations,
     reminders: turn.reminders,
     error:
@@ -32,11 +34,13 @@ function fromPending(pending: PendingTurn): DisplayTurn {
   return {
     // 用本地 id 作 key：收到 turn 事件后不重新挂载这一轮
     key: pending.localId,
+    turnId: answer.turnId,
     userText: pending.userText,
     text: answer.text,
     status: answer.status,
     thinking: answer.thinking,
     tools: answer.tools,
+    approvals: answer.approvals,
     citations: answer.citations,
     reminders: answer.reminders,
     error: answer.error,

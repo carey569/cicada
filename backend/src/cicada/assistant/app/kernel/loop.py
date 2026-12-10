@@ -20,11 +20,14 @@ from dataclasses import replace
 from ...domain.model import LogMessage, Role, StopReason, ToolCall
 from ..ports import ChatModel, Finished, ModelOutput, ReasoningDelta, TextDelta, ToolChoice
 from ..session_log import SessionLog, build_request, visible_messages
+from .approvals import ApprovalOutcome, ApprovalRequest
 from .citations import CitationTracker
 from .components import AgentComponents
 from .context import LoopSettings, TurnContext
 from .events import (
     AgentEvent,
+    ApprovalRequested,
+    ApprovalResolved,
     CitationFound,
     ReminderChanged,
     TextChunk,
@@ -32,7 +35,7 @@ from .events import (
     ToolFinished,
     ToolStarted,
 )
-from .hooks import HookChain, PreparedCall
+from .hooks import HookChain, PreparedCall, ToolDecision
 from .tools import (
     ToolArgumentError,
     ToolCodec,
@@ -47,6 +50,8 @@ LIMIT_NOTICE = "已达到本轮工具调用上限，接下来请基于已有信�
 FAILURE_HINT = "这个工具已经连续失败，不要再重试，直接告诉用户情况"
 TOOL_FAILED_MESSAGE = "工具执行失败，请告诉用户稍后再试"
 SKIPPED_MESSAGE = "回答被截断，这个工具调用没有执行"
+DENIED_MESSAGE = "此操作需要用户批准，当前版本不支持"
+DEFAULT_QUESTION = "要执行这个操作吗？"
 _PROTECTED_KEYS = frozenset({"error", "notice", "hint", "truncated"})
 
 
@@ -114,6 +119,13 @@ def _longest_string(value: object) -> tuple[object, object, str] | None:
             else:
                 stack.append(child)
     return best
+
+
+def _approval_request(decision: ToolDecision | None, call: PreparedCall) -> ApprovalRequest:
+    """钩子没给确认内容时，用工具的进度说明凑一个。"""
+    if decision is not None and decision.request is not None:
+        return decision.request
+    return ApprovalRequest(question=DEFAULT_QUESTION, content=call.label)
 
 
 def stop_reason_for(output: ModelOutput, closing: bool) -> StopReason:
@@ -268,9 +280,26 @@ class AgentLoop:
         *,
         near_limit: bool,
     ) -> AsyncGenerator[AgentEvent]:
+        """先问钩子（同一步的调用一起问），需要确认的请用户确认，然后执行：只读并发、写入按顺序。"""
         prepared = [self._prepare(c) for c in calls]
         for p in prepared:
             yield ToolStarted(p.call_id, p.name, p.label)
+
+        decisions = list(await asyncio.gather(*(self._decide(turn, p, hooks) for p in prepared)))
+        approvals: dict[int, ApprovalOutcome] = {}
+        asks = [i for i, d in enumerate(decisions) if d is not None and d.action == "ask"]
+        if asks and turn.approvals is not None:
+            gate = turn.approvals
+            timeout = self._settings.approval_timeout_s
+            requests = {i: _approval_request(decisions[i], prepared[i]) for i in asks}
+            for i in asks:
+                gate.open(prepared[i].call_id, prepared[i].name, requests[i], timeout)
+            for i in asks:
+                yield ApprovalRequested(prepared[i].call_id, prepared[i].name, requests[i], timeout)
+            answers = await asyncio.gather(*(gate.wait(prepared[i].call_id) for i in asks))
+            for i, answer in zip(asks, answers, strict=True):
+                approvals[i] = answer
+                yield ApprovalResolved(prepared[i].call_id, answer)
 
         results: dict[int, ToolResult] = {}
         reads = [
@@ -278,11 +307,16 @@ class AgentLoop:
             for i, p in enumerate(prepared)
             if p.ok and p.spec is not None and p.spec.permission is ToolPermission.READ
         ]
-        outcomes = await asyncio.gather(*(self._execute(turn, prepared[i], hooks) for i in reads))
+        outcomes = await asyncio.gather(
+            *(
+                self._execute(turn, prepared[i], decisions[i], approvals.get(i), hooks)
+                for i in reads
+            )
+        )
         results.update(zip(reads, outcomes, strict=True))
         for i, p in enumerate(prepared):
             if i not in results:
-                results[i] = await self._execute(turn, p, hooks)
+                results[i] = await self._execute(turn, p, decisions[i], approvals.get(i), hooks)
 
         last = len(prepared) - 1
         for i, p in enumerate(prepared):
@@ -295,6 +329,15 @@ class AgentLoop:
             if near_limit and i == last:
                 payload["notice"] = LIMIT_NOTICE
             payload = fit_payload(payload, self._settings.tool_result_max_chars)
+            meta: dict[str, object] = {
+                "tool": p.name,
+                "ok": result.ok,
+                "errorCode": result.error_code,
+                "durationMs": result.duration_ms,
+                "label": p.label,
+            }
+            if i in approvals:
+                meta["approval"] = approvals[i].value
             message = await self._log.append(
                 LogMessage(
                     conversation_id=turn.conversation_id,
@@ -303,13 +346,7 @@ class AgentLoop:
                     role=Role.TOOL,
                     text=dumps_payload(payload),
                     tool_call_id=p.call_id,
-                    meta={
-                        "tool": p.name,
-                        "ok": result.ok,
-                        "errorCode": result.error_code,
-                        "durationMs": result.duration_ms,
-                        "label": p.label,
-                    },
+                    meta=meta,
                 )
             )
             turn.messages.append(message)
@@ -320,22 +357,46 @@ class AgentLoop:
                 yield ReminderChanged(change)
             turn.resolver.remember(result.records)
 
-    async def _execute(self, turn: TurnContext, call: PreparedCall, hooks: HookChain) -> ToolResult:
-        """参数错误直接返回 → ``before_tool``（可能拒绝）→ 带超时执行 → ``after_tool``。"""
+    async def _decide(
+        self, turn: TurnContext, call: PreparedCall, hooks: HookChain
+    ) -> ToolDecision | None:
+        """问 ``before_tool`` 钩子；参数有错、未知工具不用问（返回 None）。"""
+        if not call.ok:
+            return None
+        return await hooks.before_tool(turn, call)
+
+    async def _execute(
+        self,
+        turn: TurnContext,
+        call: PreparedCall,
+        decision: ToolDecision | None,
+        approval: ApprovalOutcome | None,
+        hooks: HookChain,
+    ) -> ToolResult:
+        """参数错误直接返回 → 钩子拒绝或用户没同意时返回错误 → 带超时执行 → ``after_tool``。"""
         started = time.monotonic()
         result: ToolResult
-        if call.error is not None or call.spec is None:
+        if call.error is not None or call.spec is None or decision is None:
             result = call.error or ToolResult.error("UNKNOWN_TOOL", f"没有名为 {call.name} 的工具")
+        elif decision.action == "deny":
+            result = ToolResult.error("PERMISSION_DENIED", decision.reason or DENIED_MESSAGE)
+        elif decision.action == "ask" and approval is not ApprovalOutcome.ALLOWED:
+            result = self._not_approved(approval, decision.reason)
         else:
-            decision = await hooks.before_tool(turn, call)
-            if decision.action != "allow":
-                result = ToolResult.error(
-                    "PERMISSION_DENIED", decision.reason or "此操作需要用户批准，当前版本不支持"
-                )
-            else:
-                result = await self._invoke(turn, call)
+            result = await self._invoke(turn, call)
         result = replace(result, duration_ms=int((time.monotonic() - started) * 1000))
         return await hooks.after_tool(turn, call, result)
+
+    def _not_approved(self, approval: ApprovalOutcome | None, hint: str) -> ToolResult:
+        """用户不允许、超时，或者这一轮没有确认通道。``hint`` 是钩子给模型的下一步建议。"""
+        if approval is ApprovalOutcome.DENIED:
+            return ToolResult.error("USER_DENIED", f"用户没有同意这次操作。{hint}".strip())
+        if approval is ApprovalOutcome.EXPIRED:
+            minutes = max(1, round(self._settings.approval_timeout_s / 60))
+            return ToolResult.error(
+                "APPROVAL_EXPIRED", f"用户 {minutes} 分钟内没有确认，这次没有执行。{hint}".strip()
+            )
+        return ToolResult.error("PERMISSION_DENIED", DENIED_MESSAGE)
 
     async def _invoke(self, turn: TurnContext, call: PreparedCall) -> ToolResult:
         assert call.spec is not None  # noqa: S101  调用方已检查

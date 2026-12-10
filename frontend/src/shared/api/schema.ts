@@ -434,7 +434,7 @@ export interface paths {
     put?: never;
     /**
      * 发一条消息（SSE 流）
-     * @description 返回 `text/event-stream`，事件依次为 `turn` → `thinking` / `text` / `tool_start` / `tool_end` / `citation` / `reminder` → `done` 或 `error`（最后一条）。开始推流前发现的问题按统一响应体返回：404 `CONVERSATION_NOT_FOUND`、400 `INVALID_ARGUMENT`、503 `MODEL_UNAVAILABLE`、409 `TURN_IN_PROGRESS`、409 `CONFLICT`（同一个 Idempotency-Key 已发起过，data 带 turnId）。
+     * @description 返回 `text/event-stream`，事件依次为 `turn` → `thinking` / `text` / `tool_start` / `tool_end` / `approval` / `approval_end` / `citation` / `reminder` → `done` 或 `error`（最后一条）。`approval` 表示有工具调用在等用户确认（用 `POST .../approvals/{callId}` 回应）。开始推流前发现的问题按统一响应体返回：404 `CONVERSATION_NOT_FOUND`、400 `INVALID_ARGUMENT`、503 `MODEL_UNAVAILABLE`、409 `TURN_IN_PROGRESS`、409 `CONFLICT`（同一个 Idempotency-Key 已发起过，data 带 turnId）。
      */
     post: operations['send_message_api_v1_conversations__conversation_id__messages_post'];
     delete?: never;
@@ -454,6 +454,26 @@ export interface paths {
     put?: never;
     /** 停止生成（该轮整轮不进入后续上下文） */
     post: operations['cancel_api_v1_conversations__conversation_id__turns__turn_id__cancel_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/conversations/{conversation_id}/turns/{turn_id}/approvals/{call_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * 回应一条确认（允许 / 不允许执行这次工具调用）
+     * @description 409 `APPROVAL_NOT_PENDING`：已经处理过、已经超时，或者那一轮已经结束。
+     */
+    post: operations['resolve_api_v1_conversations__conversation_id__turns__turn_id__approvals__call_id__post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -885,6 +905,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[ResolveApprovalOut] */
+    ApiResponse_ResolveApprovalOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['ResolveApprovalOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[SubscribeOut] */
     ApiResponse_SubscribeOut_: {
       /**
@@ -997,6 +1039,44 @@ export interface components {
        * @description 请求 ID，排查问题时提供
        */
       requestId: string;
+    };
+    /**
+     * ApprovalOut
+     * @description 请用户确认的一次工具调用（SSE ``approval`` 事件，也出现在运行中轮次的 ``pendingApprovals`` 里）。
+     */
+    ApprovalOut: {
+      /** Callid */
+      callId: string;
+      /**
+       * Name
+       * @description 工具名，如 web_search
+       */
+      name: string;
+      /**
+       * Question
+       * @description 问用户的话
+       */
+      question: string;
+      /**
+       * Content
+       * @description 实际要发出去的内容（如完整的搜索词）
+       */
+      content: string;
+      /**
+       * Items
+       * @description 其中的个人信息，界面上标出来
+       */
+      items: components['schemas']['SensitiveItemOut'][];
+      /**
+       * Note
+       * @description 补充说明，如隐私检查没有完成；没有时为空字符串
+       */
+      note: string;
+      /**
+       * Timeoutseconds
+       * @description 多久不回应按不允许处理
+       */
+      timeoutSeconds: number;
     };
     /**
      * CancelTurnOut
@@ -1966,6 +2046,30 @@ export interface components {
       reminderId: string | null;
     };
     /**
+     * ResolveApprovalIn
+     * @description 回应一条确认。
+     */
+    ResolveApprovalIn: {
+      /**
+       * Allow
+       * @description true 允许，false 不允许
+       */
+      allow: boolean;
+    };
+    /**
+     * ResolveApprovalOut
+     * @description 记下的结果。
+     */
+    ResolveApprovalOut: {
+      /** Callid */
+      callId: string;
+      /**
+       * Outcome
+       * @enum {string}
+       */
+      outcome: 'allowed' | 'denied';
+    };
+    /**
      * RoleUsageOut
      * @description 一个角色（+ 调用类型）本月的用量。
      */
@@ -2103,6 +2207,22 @@ export interface components {
        * @description 用户的话，1–8000 字
        */
       text: string;
+    };
+    /**
+     * SensitiveItemOut
+     * @description 要发出去的内容里的一处个人信息。
+     */
+    SensitiveItemOut: {
+      /**
+       * Text
+       * @description 原样出现在 content 里的片段
+       */
+      text: string;
+      /**
+       * Kind
+       * @description 类别，如「手机号」「姓名+病情」
+       */
+      kind: string;
     };
     /**
      * SnoozeReminderIn
@@ -2285,6 +2405,11 @@ export interface components {
       startedAt: string;
       /** Finishedat */
       finishedAt: string | null;
+      /**
+       * Pendingapprovals
+       * @description 还在等用户确认的工具调用（只出现在会话详情里运行中的轮次上）
+       */
+      pendingApprovals?: components['schemas']['ApprovalOut'][];
     };
     /**
      * UpdateRecordIn
@@ -3604,6 +3729,46 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApiResponse_CancelTurnOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  resolve_api_v1_conversations__conversation_id__turns__turn_id__approvals__call_id__post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 会话 ID */
+        conversation_id: number;
+        /** @description 轮次 ID */
+        turn_id: number;
+        /** @description 工具调用 ID */
+        call_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResolveApprovalIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_ResolveApprovalOut_'];
         };
       };
       /** @description Validation Error */

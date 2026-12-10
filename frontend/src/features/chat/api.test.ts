@@ -50,7 +50,30 @@ describe('parseChatEvent', () => {
     expect(() => parseChatEvent({ event: 'done', data: { messageId: 'm' } })).toThrow();
   });
 
+  it('approval / approval_end：确认请求和结果', () => {
+    expect(
+      parseChatEvent({
+        event: 'approval',
+        data: {
+          callId: 'w1',
+          name: 'web_search',
+          question: '要发吗？',
+          content: '13812345678 归属地',
+          items: [{ text: '13812345678', kind: '手机号' }],
+          note: '',
+          timeoutSeconds: 300,
+        },
+      }),
+    ).toMatchObject({ type: 'approval', callId: 'w1', items: [{ kind: '手机号' }] });
+    expect(
+      parseChatEvent({ event: 'approval_end', data: { callId: 'w1', outcome: 'expired' } }),
+    ).toEqual({ type: 'approval_end', callId: 'w1', outcome: 'expired' });
+    expect(() =>
+      parseChatEvent({ event: 'approval_end', data: { callId: 'w1', outcome: 'maybe' } }),
+    ).toThrow();
+  });
+
   it('未知事件名被忽略（向前兼容）', () => {
-    expect(parseChatEvent({ event: 'approval', data: {} })).toBeUndefined();
+    expect(parseChatEvent({ event: 'future_event', data: {} })).toBeUndefined();
   });
 });

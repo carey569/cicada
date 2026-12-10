@@ -25,6 +25,7 @@ from cicada.assistant.app.conversations import (
     ListConversations,
     ListTurns,
 )
+from cicada.assistant.app.resolve_approval import ResolveApproval
 from cicada.assistant.app.start_turn import StartTurn, StartTurnCommand
 from cicada.assistant.app.supervisor import TurnSupervisor
 from cicada.platform.api import (
@@ -42,12 +43,15 @@ from .schemas import (
     ConversationDetailOut,
     ConversationItemOut,
     ConversationOut,
+    ResolveApprovalIn,
+    ResolveApprovalOut,
     SendMessageIn,
     TurnOut,
     cancel_out,
     conversation_item_out,
     conversation_out,
     detail_out,
+    resolve_out,
     turn_page_out,
 )
 from .sse import stream_turn
@@ -58,7 +62,8 @@ type TurnIdPath = Annotated[int, Path(ge=1, le=_MAX_ID, description="轮次 ID")
 
 SSE_DOC = (
     "返回 `text/event-stream`，事件依次为 `turn` → `thinking` / `text` / `tool_start` / `tool_end` / "
-    "`citation` / `reminder` → `done` 或 `error`（最后一条）。开始推流前发现的问题按统一响应体返回："
+    "`approval` / `approval_end` / `citation` / `reminder` → `done` 或 `error`（最后一条）。"
+    "`approval` 表示有工具调用在等用户确认（用 `POST .../approvals/{callId}` 回应）。开始推流前发现的问题按统一响应体返回："
     "404 `CONVERSATION_NOT_FOUND`、400 `INVALID_ARGUMENT`、503 `MODEL_UNAVAILABLE`、"
     "409 `TURN_IN_PROGRESS`、409 `CONFLICT`（同一个 Idempotency-Key 已发起过，data 带 turnId）。"
 )
@@ -73,6 +78,7 @@ def build_router(
     start_turn: StartTurn,
     supervisor: TurnSupervisor,
     cancel_turn: CancelTurn,
+    resolve_approval: ResolveApproval,
     ping_interval_s: float = 15.0,
 ) -> APIRouter:
     """创建路由（用例由 ``module.build`` 注入）。"""
@@ -153,5 +159,20 @@ def build_router(
     )
     async def cancel(conversation_id: ConversationIdPath, turn_id: TurnIdPath) -> JSONResponse:
         return ok(cancel_out(await cancel_turn(conversation_id, turn_id)))
+
+    @router.post(
+        "/{conversation_id}/turns/{turn_id}/approvals/{call_id}",
+        summary="回应一条确认（允许 / 不允许执行这次工具调用）",
+        description="409 `APPROVAL_NOT_PENDING`：已经处理过、已经超时，或者那一轮已经结束。",
+        response_model=ApiResponse[ResolveApprovalOut],
+    )
+    async def resolve(
+        conversation_id: ConversationIdPath,
+        turn_id: TurnIdPath,
+        call_id: Annotated[str, Path(min_length=1, max_length=200, description="工具调用 ID")],
+        body: Annotated[ResolveApprovalIn, Body()],
+    ) -> JSONResponse:
+        outcome = resolve_approval(conversation_id, turn_id, call_id, body.allow)
+        return ok(resolve_out(call_id, outcome))
 
     return router

@@ -22,6 +22,7 @@ from ..domain.model import (
     TurnId,
     Usage,
 )
+from ..domain.privacy import SensitiveItem
 
 # ---------------------------------------------------------------------------
 # 模型
@@ -358,6 +359,22 @@ class WebSearch(Protocol):
 
         Raises:
             WebSearchFailed: 搜索失败。
+        """
+        ...
+
+
+class PrivacyCheckFailed(Exception):  # noqa: N818  端口契约里的名字（与 WebSearchFailed 一致）
+    """隐私判断没有完成（模型调用失败、输出不合格）。"""
+
+
+class PrivacyJudge(Protocol):
+    """判断一段要发出去的文字里有没有能对应到具体某个人的隐私（快速模型）。"""
+
+    async def find(self, text: str, conversation_id: ConversationId) -> list[SensitiveItem]:
+        """返回其中的个人信息；``SensitiveItem.text`` 一定原样出现在 ``text`` 里。
+
+        Raises:
+            PrivacyCheckFailed: 判断没有完成。
         """
         ...
 

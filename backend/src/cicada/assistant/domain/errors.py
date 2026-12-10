@@ -77,3 +77,11 @@ class TurnBudgetExceededError(AssistantError):
 
 class InvalidMessageError(AssistantError):
     """用户消息为空或过长。"""
+
+
+class ApprovalNotFoundError(AssistantError):
+    """要回应的确认不存在：已经处理过、已经超时，或者那一轮已经结束。"""
+
+    def __init__(self, call_id: str) -> None:
+        super().__init__("这个确认已经处理过或已经过期")
+        self.call_id = call_id

@@ -5,8 +5,9 @@ from datetime import date, timedelta
 
 from cicada.assistant.app.core import register_web_search
 from cicada.assistant.app.kernel.components import AgentComponents
+from cicada.assistant.app.kernel.context import LoopSettings
 from cicada.assistant.app.kernel.events import ToolStarted
-from cicada.assistant.app.ports import WebPage, WebSearchFailed
+from cicada.assistant.app.ports import PrivacyCheckFailed, WebPage, WebSearchFailed
 from cicada.assistant.app.prompts import BASE_PROMPT
 from cicada.assistant.app.tools.web import (
     NO_RESULT_HINT,
@@ -14,6 +15,7 @@ from cicada.assistant.app.tools.web import (
     WEB_SEARCH_PROMPT,
     markdown_safe_url,
 )
+from cicada.assistant.domain.privacy import SensitiveItem
 from cicada.assistant.module import AssistantSettings
 from tests.assistant.fakes import NOW, Harness, ScriptedChatModel, Step, StoredRecord, call
 
@@ -40,13 +42,33 @@ class FakeWebSearch:
         return list(self.pages)
 
 
+@dataclass
+class FakeJudge:
+    """``PrivacyJudge``：返回预设的隐私片段，或者模拟判断失败。"""
+
+    items: list[SensitiveItem] = field(default_factory=list)
+    fail: bool = False
+    calls: list[str] = field(default_factory=list)
+
+    async def find(self, text: str, conversation_id: int) -> list[SensitiveItem]:
+        self.calls.append(text)
+        if self.fail:
+            raise PrivacyCheckFailed("模型不可用")
+        return [i for i in self.items if i.text in text]
+
+
 def harness_with_search(
-    steps: list[Step], search: FakeWebSearch, *, records: tuple[StoredRecord, ...] = ()
+    steps: list[Step],
+    search: FakeWebSearch,
+    *,
+    records: tuple[StoredRecord, ...] = (),
+    judge: FakeJudge | None = None,
+    settings: LoopSettings | None = None,
 ) -> Harness:
     def extra(components: AgentComponents) -> None:
-        register_web_search(components, search=search)
+        register_web_search(components, search=search, privacy=judge or FakeJudge())
 
-    return Harness(ScriptedChatModel(steps), records=records, extra=extra)
+    return Harness(ScriptedChatModel(steps), records=records, extra=extra, settings=settings)
 
 
 def web(call_id: str, query: str = "合肥 今天 天气") -> Step:

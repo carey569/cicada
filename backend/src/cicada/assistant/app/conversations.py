@@ -5,8 +5,9 @@
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import Protocol
 
 from ..domain.model import (
     CitationRef,
@@ -19,6 +20,7 @@ from ..domain.model import (
     TurnId,
     TurnStatus,
 )
+from .kernel.approvals import PendingApproval
 from .ports import Clock, ConversationSummary, ModelCatalog, UnitOfWorkFactory
 
 RECENT_TURNS = 30
@@ -50,6 +52,8 @@ class TurnView:
     error_message: str | None
     started_at: datetime
     finished_at: datetime | None
+    pending_approvals: tuple[PendingApproval, ...] = ()
+    """还在等用户确认的工具调用（只有正在运行的轮次可能有；刷新页面后重新显示确认卡片）。"""
 
 
 @dataclass(frozen=True)
@@ -166,12 +170,26 @@ async def _views(uow_factory: UnitOfWorkFactory, turns: Sequence[Turn]) -> tuple
     return tuple(turn_view(t, by_turn.get(t.id or 0, [])) for t in turns)
 
 
-class GetConversation:
-    """会话详情：含最近 30 轮（更早的用 ``ListTurns`` 分页取）。"""
+class PendingApprovals(Protocol):
+    """本进程里正在等用户确认的工具调用（由 ``TurnSupervisor`` 实现）。"""
 
-    def __init__(self, uow: UnitOfWorkFactory, recent_turns: int = RECENT_TURNS) -> None:
+    def pending_approvals(self, turn_id: TurnId) -> list[PendingApproval]:
+        """这一轮还在等待的确认。"""
+        ...
+
+
+class GetConversation:
+    """会话详情：含最近 30 轮（更早的用 ``ListTurns`` 分页取）；运行中的轮次带上还在等待的确认。"""
+
+    def __init__(
+        self,
+        uow: UnitOfWorkFactory,
+        recent_turns: int = RECENT_TURNS,
+        approvals: PendingApprovals | None = None,
+    ) -> None:
         self._uow = uow
         self._recent = recent_turns
+        self._approvals = approvals
 
     async def __call__(self, conversation_id: ConversationId) -> ConversationDetail:
         """执行。
@@ -182,11 +200,18 @@ class GetConversation:
         async with self._uow() as uow:
             conversation = await uow.conversations.get(conversation_id)
             turns, total = await uow.turns.page(conversation_id, 0, self._recent)
+        views = await _views(self._uow, turns)
+        if self._approvals is not None:
+            views = tuple(self._with_approvals(v) for v in views)
         return ConversationDetail(
-            conversation=conversation,
-            turns=await _views(self._uow, turns),
-            has_more_turns=total > len(turns),
+            conversation=conversation, turns=views, has_more_turns=total > len(turns)
         )
+
+    def _with_approvals(self, view: TurnView) -> TurnView:
+        if view.status is not TurnStatus.RUNNING or self._approvals is None:
+            return view
+        pending = self._approvals.pending_approvals(view.id)
+        return replace(view, pending_approvals=tuple(pending)) if pending else view
 
 
 class ListTurns:
