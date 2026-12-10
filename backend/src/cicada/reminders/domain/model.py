@@ -4,9 +4,15 @@
 ``missed`` 单次提醒到点时已迟到超过 24 小时、没有推送；``done`` 已完成或重复系列自然结束；
 ``cancelled`` 已取消。重复提醒只会处于 ``active``、``done``、``cancelled``。
 
-``next_fire_at`` 只由 ``Reminder._recompute`` 写入：``active`` 时为下一次要处理的时间，其它状态为空。
+``next_fire_at`` 只由 ``Reminder._recompute`` 写入：``active`` 时为下一次要处理的时间（含提前提醒），
+其它状态为空。
+
+提前提醒（``advance``，2026-12-10 增加）：每一次计划时间之前再提醒几次，例如生日前 30 天、7 天。
+``notice_at`` 是当前这一次（``due_at``）还没发的、最早的那次提前提醒；它不改变状态，
+单次提醒发完提前提醒仍是 ``active``，等计划时间到了才 ``fired``。
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -35,6 +41,9 @@ TITLE_MAX_LENGTH = 200
 NOTE_MAX_LENGTH = 2000
 SKIPPED_CAP = 10_000
 """停机很久时被跳过的次数最多记到这么多（近似值）。"""
+ADVANCE_MAX_COUNT = 5
+ADVANCE_MIN = timedelta(minutes=1)
+ADVANCE_MAX = timedelta(days=366)
 
 
 class ReminderStatus(StrEnum):
@@ -48,11 +57,12 @@ class ReminderStatus(StrEnum):
 
 
 class FireKind(StrEnum):
-    """一次触发的类型：计划的那次、推迟的那次、错过。"""
+    """一次触发的类型：计划的那次、推迟的那次、错过、提前提醒。"""
 
     SCHEDULED = "scheduled"
     SNOOZED = "snoozed"
     MISSED = "missed"
+    ADVANCE = "advance"
 
 
 class DeliveryStatus(StrEnum):
@@ -128,6 +138,46 @@ def normalize_rrule(rule: str | None) -> str | None:
     return rule or None
 
 
+def normalize_advance(values: Iterable[timedelta]) -> tuple[timedelta, ...]:
+    """提前量：去重，从大到小排（最早的那次在前）；每个 1 分钟到 366 天、整分钟，最多 5 个。
+
+    Raises:
+        InvalidReminderError: 超出范围、不是整分钟或超过 5 个。
+    """
+    result: list[timedelta] = []
+    for value in values:
+        if not ADVANCE_MIN <= value <= ADVANCE_MAX:
+            raise InvalidReminderError("提前量要在 1 分钟到 366 天之间")
+        if value.total_seconds() % 60:
+            raise InvalidReminderError("提前量要是整分钟")
+        if value not in result:
+            result.append(value)
+    if len(result) > ADVANCE_MAX_COUNT:
+        raise InvalidReminderError(f"提前提醒最多 {ADVANCE_MAX_COUNT} 个")
+    return tuple(sorted(result, reverse=True))
+
+
+def is_lunar_rule(rule: str | None) -> bool:
+    """规则里有 ``RSCALE``（农历）。"""
+    if rule is None:
+        return False
+    return any(chunk.partition("=")[0].strip().upper() == "RSCALE" for chunk in rule.split(";"))
+
+
+def lunar_anchor(anchor_at: datetime, rule: str | None, timezone: str, now: datetime) -> datetime:
+    """农历规则的日期由规则算出，``anchor_at`` 只用来定钟点和下限。
+
+    调用方（模型）自己换算的农历日期常常不准；算晚了会把今年那次跳过。所以 ``anchor_at`` 晚于现在时，
+    挪到今天的同一个钟点；其它情况原样返回。
+    """
+    if not is_lunar_rule(rule) or anchor_at <= now:
+        return anchor_at
+    zone = ZoneInfo(timezone)
+    local = anchor_at.astimezone(zone)
+    today = now.astimezone(zone).date()
+    return datetime.combine(today, local.timetz().replace(tzinfo=None), tzinfo=zone).astimezone(UTC)
+
+
 def _check_not_past(fire_at: datetime, now: datetime) -> None:
     if fire_at < now - PAST_TOLERANCE:
         raise ReminderInPastError("提醒时间已经过了")
@@ -158,6 +208,7 @@ class FireOutcome:
         late: 实际处理时间比应该响的时间晚了多久。
         skipped: 停机期间被跳过、不再补发的更早的次数。
         deliver: 是否推送（错过时为 False）。
+        lead: 提前提醒提前了多久（``kind`` 为 ADVANCE 时）；其它为 None。
     """
 
     kind: FireKind
@@ -165,6 +216,7 @@ class FireOutcome:
     late: timedelta
     skipped: int
     deliver: bool
+    lead: timedelta | None = None
 
     @property
     def late_seconds(self) -> int:
@@ -181,6 +233,9 @@ class FireOutcome:
         if self.deliver:
             data["kind"] = self.kind.value
             data["lateSeconds"] = self.late_seconds
+        if self.lead is not None:
+            data["kind"] = self.kind.value
+            data["leadSeconds"] = int(self.lead.total_seconds())
         return data
 
 
@@ -209,6 +264,8 @@ class Reminder:
     cancelled_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    advance: tuple[timedelta, ...] = ()
+    notice_at: datetime | None = None
 
     # ------------------------------------------------------------------ 构造
 
@@ -226,11 +283,13 @@ class Reminder:
         source_record_id: int | None,
         source_message_id: int | None,
         now: datetime,
+        advance: Iterable[timedelta] = (),
     ) -> "Reminder":
         """新建提醒。
 
         Args:
             first_due: 重复提醒传第一个不早于 now 的计划时间；单次提醒忽略（取 ``anchor_at``）。
+            advance: 提前量（如 30 天、7 天）；已经过去的提前提醒不再发。
 
         Raises:
             InvalidReminderError: 标题、备注、时区、来源不合法，时间没带时区。
@@ -259,7 +318,9 @@ class Reminder:
             source_message_id=source_message_id,
             created_at=now,
             updated_at=now,
+            advance=normalize_advance(advance),
         )
+        reminder.notice_at = reminder._next_notice(due, now)
         reminder._recompute()
         return reminder
 
@@ -285,6 +346,17 @@ class Reminder:
     def is_open(self) -> bool:
         """还没完成、没取消（含已推送待处理、错过）。"""
         return self.status in (ReminderStatus.ACTIVE, ReminderStatus.FIRED, ReminderStatus.MISSED)
+
+    @property
+    def next_reminder_at(self) -> datetime | None:
+        """下一次正式提醒的时间（含推迟，不含提前提醒），给人看的「下次」；不在 active 时为空。"""
+        if self.status is not ReminderStatus.ACTIVE:
+            return None
+        if not self.recurring and self.snooze_until is not None:
+            # 单次提醒的 due_at 那次已经响过，推迟中只等推迟时间。
+            return self.snooze_until
+        candidates = [t for t in (self.due_at, self.snooze_until) if t is not None]
+        return min(candidates) if candidates else None
 
     @property
     def snoozed(self) -> bool:
@@ -322,7 +394,9 @@ class Reminder:
             raise ReminderNotActiveError("提醒不在等待触发的状态")
         if self.next_fire_at > now:
             raise ReminderNotActiveError("提醒还没到点")
-        if not self.recurring:
+        if self.is_notice_due(now):
+            outcome = self._fire_notice(now)
+        elif not self.recurring:
             outcome = self._fire_single(now)
         elif self.is_snooze_due(now):
             outcome = self._fire_snoozed_occurrence(now)
@@ -333,6 +407,45 @@ class Reminder:
         self.updated_at = now
         self._recompute()
         return outcome
+
+    def is_notice_due(self, now: datetime) -> bool:
+        """提前提醒到点，且是最早要处理的那件事。
+
+        正式那次也到了时不发（没发的提前提醒不再补）；推迟的那次更早时先处理推迟。
+        """
+        if self.notice_at is None or self.notice_at > now:
+            return False
+        if self.due_at is not None and self.due_at <= now:
+            return False
+        return self.snooze_until is None or self.notice_at <= self.snooze_until
+
+    def _fire_notice(self, now: datetime) -> FireOutcome:
+        """发提前提醒：停机错过了好几次时只发最近的一次；不改状态，算出下一次提前提醒。"""
+        due, first = self.due_at, self.notice_at
+        if due is None or first is None:  # pragma: no cover  调用前已检查
+            raise ValueError("没有待发的提前提醒")
+        passed = [t for t in self._notice_times(due) if first <= t <= now]
+        latest = passed[-1] if passed else first
+        late = max(now - latest, timedelta(0))
+        self.notice_at = self._next_notice(due, now)
+        return FireOutcome(
+            FireKind.ADVANCE,
+            due,
+            late,
+            max(len(passed) - 1, 0),
+            late <= MISSED_AFTER,
+            lead=due - latest,
+        )
+
+    def _notice_times(self, occurrence: datetime) -> list[datetime]:
+        """某一次计划时间的全部提前提醒时间（从早到晚）。"""
+        return [occurrence - lead for lead in self.advance]
+
+    def _next_notice(self, occurrence: datetime | None, after: datetime) -> datetime | None:
+        """``occurrence`` 的提前提醒里，晚于 ``after`` 的最早一次。"""
+        if occurrence is None:
+            return None
+        return next((t for t in self._notice_times(occurrence) if t > after), None)
 
     def _fire_single(self, now: datetime) -> FireOutcome:
         if self.snooze_until is not None:
@@ -379,6 +492,7 @@ class Reminder:
         if deliver:
             self._mark_fired(now)
         self.due_at = window.next_after_now
+        self.notice_at = self._next_notice(self.due_at, now)
         if self.due_at is None:
             self.status = ReminderStatus.DONE  # 系列自然结束（UNTIL / COUNT 用完）
             self.completed_at = now
@@ -509,6 +623,16 @@ class Reminder:
         self.due_at = due
         self._clear_snooze()
         self.status = ReminderStatus.ACTIVE
+        self.notice_at = self._next_notice(due, now)
+        self.updated_at = now
+        self._recompute()
+
+    def set_advance(self, advance: Iterable[timedelta], now: datetime) -> None:
+        """改提前量（已取消的不能改）；当前这一次已经过去的提前提醒不再补发。"""
+        self._require_not_cancelled()
+        self.advance = normalize_advance(advance)
+        pending = self.status is ReminderStatus.ACTIVE and (self.recurring or not self.snoozed)
+        self.notice_at = self._next_notice(self.due_at, now) if pending else None
         self.updated_at = now
         self._recompute()
 
@@ -541,18 +665,15 @@ class Reminder:
         self.snoozed_occurrence_at = None
 
     def _recompute(self) -> None:
-        """根据 status、due_at、snooze_until 重新算 next_fire_at；唯一写 next_fire_at 的地方。"""
+        """根据 status、due_at、snooze_until、notice_at 重新算 next_fire_at；唯一写它的地方。"""
         if self.status is not ReminderStatus.ACTIVE:
             self.next_fire_at = None
+            self.notice_at = None
             return
-        if not self.recurring and self.snooze_until is not None:
-            # 单次提醒的 due_at 那次已经响过，推迟中只等推迟时间。
-            self.next_fire_at = self.snooze_until
-            return
-        candidates = [t for t in (self.due_at, self.snooze_until) if t is not None]
-        if not candidates:
+        main = self.next_reminder_at
+        if main is None:
             raise ValueError("active 的提醒必须有 due_at 或 snooze_until")
-        self.next_fire_at = min(candidates)
+        self.next_fire_at = main if self.notice_at is None else min(main, self.notice_at)
 
 
 @dataclass
@@ -572,6 +693,8 @@ class ReminderFire:
     failed: int = 0
     ack_action: AckAction | None = None
     acked_at: datetime | None = None
+    lead_seconds: int = 0
+    """提前提醒提前了多少秒；其它触发为 0。"""
 
     @classmethod
     def from_outcome(
@@ -589,6 +712,7 @@ class ReminderFire:
             delivery_status=DeliveryStatus.PENDING if outcome.deliver else DeliveryStatus.SKIPPED,
             # 正在投递：标上尝试时间，别的 worker 2 分钟内不会补投它。
             delivery_attempted_at=now if outcome.deliver else None,
+            lead_seconds=0 if outcome.lead is None else int(outcome.lead.total_seconds()),
         )
 
     def is_stale(self, now: datetime) -> bool:

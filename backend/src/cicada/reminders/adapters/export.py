@@ -39,6 +39,7 @@ class RemindersDump:
                 "status": row.status,
                 "timezone": row.timezone,
                 "rrule": row.rrule,
+                "advanceMinutes": list(row.advance_minutes or ()),
                 "anchorAt": _iso(row.anchor_at),
                 "nextFireAt": _iso(row.next_fire_at),
                 "source": row.source,

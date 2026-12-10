@@ -1,12 +1,14 @@
 """用例：修改提醒（PATCH 语义：只改传了的字段）。"""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 
 from ..domain.errors import InvalidReminderError
 from ..domain.model import (
     ReminderId,
+    lunar_anchor,
+    normalize_advance,
     normalize_note,
     normalize_rrule,
     normalize_title,
@@ -36,6 +38,7 @@ class UpdateReminderCommand:
         fire_at: 新时间（带时区）；重复提醒是新的 DTSTART。
         rrule: 新规则；None 表示改成单次提醒（此时必须同时给出 ``fire_at``）。
         timezone: 新时区。
+        advance: 新的提前提醒；空元组表示去掉提前提醒。
     """
 
     reminder_id: ReminderId
@@ -44,6 +47,7 @@ class UpdateReminderCommand:
     fire_at: datetime | Unset = UNSET
     rrule: str | Unset | None = UNSET
     timezone: str | Unset = UNSET
+    advance: tuple[timedelta, ...] | Unset = UNSET
 
 
 class UpdateReminder:
@@ -84,6 +88,8 @@ class UpdateReminder:
             if not isinstance(cmd.timezone, Unset):
                 timezone = validate_timezone(cmd.timezone)
 
+            if not isinstance(cmd.fire_at, Unset) or rrule != reminder.rrule:
+                anchor = lunar_anchor(anchor, rrule, timezone, now)
             anchor_changed = anchor != reminder.anchor_at
             rrule_changed = rrule != reminder.rrule
             tz_changed = timezone != reminder.timezone
@@ -114,6 +120,12 @@ class UpdateReminder:
             if not isinstance(cmd.note, Unset) and normalize_note(cmd.note) != reminder.note:
                 reminder.set_note(cmd.note, now)
                 changed.append("note")
+            if (
+                not isinstance(cmd.advance, Unset)
+                and normalize_advance(cmd.advance) != reminder.advance
+            ):
+                reminder.set_advance(cmd.advance, now)
+                changed.append("advance")
 
             if changed:
                 await uow.reminders.save(reminder)

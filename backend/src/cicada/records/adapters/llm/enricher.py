@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from cicada.platform.durations import parse_duration
 from cicada.platform.llm import (
     CallContext,
     ChatRequest,
@@ -42,6 +43,7 @@ SYSTEM_PROMPT = """你是用户私人笔记库的整理助手。你会收到用�
    - rrule：重复事项用 RFC 5545 的 RRULE，不含 DTSTART，例如 FREQ=DAILY;BYHOUR=22;BYMINUTE=0。不重复时为 null。
    - 农历日期（农历生日、春节、中秋、祭日等）用农历规则，不要自己换算成公历：每年农历十一月初二早上 8 点是 FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2;BYHOUR=8;BYMINUTE=0，闰四月写 BYMONTH=4L，除夕是 BYMONTH=12;BYMONTHDAY=-1，每月初一、十五是 FREQ=MONTHLY;RSCALE=CHINESE;BYMONTHDAY=1,15。这时 fire_at 填今天的日期加提醒的钟点（已经过了也没关系），不要自己换算，系统会按农历算出实际日期。BYMONTHDAY 的负数从月底倒数（-1 是当月最后一天），不是「提前几天」：中秋前一天要写成 BYMONTH=8;BYMONTHDAY=14。
    - RRULE 表达不了的重复（例如按节气、按调休后的工作日），不要换成看起来接近的公历规则：rrule 为 null，fire_at 填最近的一次，note 里写明「不能自动重复，到时需要再设」，confidence 不超过 0.6。
+   - advance：用户要求提前提醒（「提前一个月、一周」「提前两小时」）时，写在同一条意图的 advance 里，ISO 8601 时长，如 ["P30D", "P7D"]、["PT2H"]（「一个月」写 P30D）；不要为每个提前量另输出一条意图，正式那次照常提醒。只要提前、不需要到时再提醒的，直接把 fire_at 设早。没有提前提醒时为 []。
    - confidence：0 到 1，表示你有多确定用户想被提醒、并且时间解析正确。时间有歧义（「周末」「晚点」「过几天」）时不超过 0.6。
    - evidence：原文中对应的那句话。
 6. 只输出 JSON，不输出其它文字。"""
@@ -58,6 +60,7 @@ class ReminderIntentOut(BaseModel):
     note: str | None = ""
     confidence: float = 0.0
     evidence: str | None = ""
+    advance: list[str] | None = None
 
 
 class EnrichmentOut(BaseModel):
@@ -83,6 +86,7 @@ class EnrichmentOut(BaseModel):
                     "title": "",
                     "fire_at": "",
                     "rrule": None,
+                    "advance": [],
                     "note": "",
                     "confidence": 0.0,
                     "evidence": "",
@@ -132,6 +136,21 @@ def parse_fire_at(raw: str, zone: ZoneInfo) -> datetime | None:
     return parsed if parsed.utcoffset() is not None else None
 
 
+MAX_ADVANCE = 5
+
+
+def _valid_advance(values: list[str] | None) -> tuple[str, ...]:
+    """只留能解析的时长（最多 5 个）；格式不对的丢掉，不影响提醒本身。"""
+    kept: list[str] = []
+    for value in values or ():
+        try:
+            parse_duration(value)
+        except ValueError:
+            continue
+        kept.append(value.strip().upper())
+    return tuple(dict.fromkeys(kept))[:MAX_ADVANCE]
+
+
 def to_enrichment(out: EnrichmentOut, zone: ZoneInfo) -> Enrichment:
     """模型输出 → 端口的 ``Enrichment``（时间解析不了的意图丢弃）。"""
     intents: list[ReminderIntent] = []
@@ -147,6 +166,7 @@ def to_enrichment(out: EnrichmentOut, zone: ZoneInfo) -> Enrichment:
                 note=(item.note or "").strip(),
                 confidence=item.confidence,
                 evidence=(item.evidence or "").strip(),
+                advance=_valid_advance(item.advance),
             )
         )
     return Enrichment(

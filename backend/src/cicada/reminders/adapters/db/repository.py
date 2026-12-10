@@ -5,7 +5,7 @@
 只改标题不会唤醒 worker。
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import ColumnElement, Select, and_, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -45,6 +45,7 @@ _REMINDER_FIELDS = (
     "last_fired_at",
     "completed_at",
     "cancelled_at",
+    "notice_at",
 )
 _FIRE_MUTABLE_FIELDS = (
     "delivery_attempted_at",
@@ -87,6 +88,8 @@ def _to_reminder(row: ReminderRow) -> Reminder:
         cancelled_at=row.cancelled_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        advance=tuple(timedelta(minutes=m) for m in row.advance_minutes or ()),
+        notice_at=row.notice_at,
     )
 
 
@@ -94,6 +97,9 @@ def _apply_reminder(row: ReminderRow, reminder: Reminder) -> None:
     for name in _REMINDER_FIELDS:
         setattr(row, name, getattr(reminder, name))
     row.status = reminder.status.value
+    minutes = [int(a.total_seconds() // 60) for a in reminder.advance]
+    if row.advance_minutes != minutes:
+        row.advance_minutes = minutes
     if reminder.created_at is not None:
         row.created_at = reminder.created_at
     if reminder.updated_at is not None:
@@ -115,6 +121,7 @@ def _to_fire(row: ReminderFireRow) -> ReminderFire:
         failed=row.failed,
         ack_action=None if row.ack_action is None else AckAction(row.ack_action),
         acked_at=row.acked_at,
+        lead_seconds=row.lead_seconds,
     )
 
 
@@ -242,7 +249,7 @@ class SqlReminderRepository:
         return value
 
     async def add_fire(self, fire: ReminderFire) -> ReminderFire | None:
-        """插入触发记录；「计划触发」重复时（唯一索引冲突）不插入，返回 None。"""
+        """插入触发记录；「计划触发」「提前提醒」重复时（唯一索引冲突）不插入，返回 None。"""
         values = {
             "reminder_id": fire.reminder_id,
             "kind": fire.kind.value,
@@ -256,17 +263,32 @@ class SqlReminderRepository:
             "failed": fire.failed,
             "ack_action": None if fire.ack_action is None else fire.ack_action.value,
             "acked_at": fire.acked_at,
+            "lead_seconds": fire.lead_seconds,
         }
-        stmt = (
-            insert(ReminderFireRow)
-            .values(**values)
-            .on_conflict_do_nothing(
-                index_elements=[ReminderFireRow.reminder_id, ReminderFireRow.occurrence_at],
-                # 字面量谓词才能匹配部分唯一索引 reminder_fires_scheduled_uniq（绑定参数不行）
-                index_where=text("kind = 'scheduled'"),
+        # 字面量谓词才能匹配部分唯一索引（绑定参数不行）
+        if fire.kind is FireKind.ADVANCE:
+            conflict = (
+                insert(ReminderFireRow)
+                .values(**values)
+                .on_conflict_do_nothing(
+                    index_elements=[
+                        ReminderFireRow.reminder_id,
+                        ReminderFireRow.occurrence_at,
+                        ReminderFireRow.lead_seconds,
+                    ],
+                    index_where=text("kind = 'advance'"),
+                )
             )
-            .returning(ReminderFireRow.id)
-        )
+        else:
+            conflict = (
+                insert(ReminderFireRow)
+                .values(**values)
+                .on_conflict_do_nothing(
+                    index_elements=[ReminderFireRow.reminder_id, ReminderFireRow.occurrence_at],
+                    index_where=text("kind = 'scheduled'"),
+                )
+            )
+        stmt = conflict.returning(ReminderFireRow.id)
         new_id = (await self._session.execute(stmt)).scalar_one_or_none()
         if new_id is None:
             return None

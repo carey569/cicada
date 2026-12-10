@@ -249,6 +249,11 @@ class ReminderView:
     fire_at: datetime
     next_fire_at: datetime | None
     rrule: str | None
+    advance: tuple[str, ...] = ()
+    """提前提醒（ISO 8601 时长，如 ``P30D``），从早到晚。"""
+    next_notice_at: datetime | None = None
+    notices: tuple[tuple[str, datetime], ...] = ()
+    """当前这一次的每个提前提醒：``(提前量, 时间)``，和 ``advance`` 一一对应；不在等待中时为空。"""
 
 
 class Keep(Enum):
@@ -262,12 +267,13 @@ KEEP = Keep.KEEP
 
 @dataclass(frozen=True)
 class ReminderChanges:
-    """修改提醒：没给的字段保持 ``KEEP``；``rrule`` / ``note`` 为 None 表示清空。"""
+    """修改提醒：没给的字段保持 ``KEEP``；``rrule`` / ``note`` 为 None 表示清空，``advance`` 为空元组表示去掉。"""
 
     title: str | Keep = KEEP
     fire_at: datetime | Keep = KEEP
     rrule: str | Keep | None = KEEP
     note: str | Keep | None = KEEP
+    advance: tuple[str, ...] | Keep = KEEP
 
 
 class ReminderBook(Protocol):
@@ -284,8 +290,9 @@ class ReminderBook(Protocol):
         rrule: str | None,
         note: str | None,
         source_message_id: str,
+        advance: tuple[str, ...] = (),
     ) -> ReminderView:
-        """新建提醒。"""
+        """新建提醒；``advance`` 是提前提醒（ISO 8601 时长）。"""
         ...
 
     async def list(

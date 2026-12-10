@@ -484,6 +484,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @description 提前提醒，每一次计划时间之前各提醒一次，如 ["P30D", "P7D"] */
+    Advance: components['schemas']['Duration'][];
     /** ApiResponse[CancelTurnOut] */
     ApiResponse_CancelTurnOut_: {
       /**
@@ -1134,6 +1136,7 @@ export interface components {
       rrule?: components['schemas']['RRule'] | null;
       /** @description 为空时用用户时区 */
       timezone?: components['schemas']['TimezoneName'] | null;
+      advance?: components['schemas']['Advance'] | null;
     };
     /**
      * DailyCostOut
@@ -1168,6 +1171,8 @@ export interface components {
        */
       remindersKept: number;
     };
+    /** @description ISO 8601 时长：P30D、P1W、PT2H、PT30M（不接受年和月） */
+    Duration: string;
     /**
      * ErrorOut
      * @description 最近一次失败的原因。
@@ -1727,9 +1732,24 @@ export interface components {
       dueAt: string | null;
       /**
        * Nextfireat
-       * @description 下一次要响的时间（含推迟）；只在 active 时有值
+       * @description 下一次正式提醒的时间（含推迟，不含提前提醒）；只在 active 时有值
        */
       nextFireAt: string | null;
+      /**
+       * Advance
+       * @description 提前提醒（ISO 8601 时长），从早到晚，如 P30D、P7D
+       */
+      advance: string[];
+      /**
+       * Advancelabel
+       * @description 提前提醒的中文描述，如「提前 30 天、1 周」
+       */
+      advanceLabel: string | null;
+      /**
+       * Nextnoticeat
+       * @description 下一次提前提醒的时间；没有时为空
+       */
+      nextNoticeAt: string | null;
       /** Snoozeuntil */
       snoozeUntil: string | null;
       /** Lastfiredat */
@@ -1769,12 +1789,17 @@ export interface components {
        * Kind
        * @enum {string}
        */
-      kind: 'scheduled' | 'snoozed' | 'missed';
+      kind: 'scheduled' | 'snoozed' | 'missed' | 'advance';
       /**
        * Occurrenceat
        * Format: date-time
        */
       occurrenceAt: string;
+      /**
+       * Leadseconds
+       * @description 提前提醒提前了多少秒；其它为 0
+       */
+      leadSeconds: number;
       /**
        * Firedat
        * Format: date-time
@@ -1832,9 +1857,24 @@ export interface components {
       dueAt: string | null;
       /**
        * Nextfireat
-       * @description 下一次要响的时间（含推迟）；只在 active 时有值
+       * @description 下一次正式提醒的时间（含推迟，不含提前提醒）；只在 active 时有值
        */
       nextFireAt: string | null;
+      /**
+       * Advance
+       * @description 提前提醒（ISO 8601 时长），从早到晚，如 P30D、P7D
+       */
+      advance: string[];
+      /**
+       * Advancelabel
+       * @description 提前提醒的中文描述，如「提前 30 天、1 周」
+       */
+      advanceLabel: string | null;
+      /**
+       * Nextnoticeat
+       * @description 下一次提前提醒的时间；没有时为空
+       */
+      nextNoticeAt: string | null;
       /** Snoozeuntil */
       snoozeUntil: string | null;
       /** Lastfiredat */
@@ -2284,7 +2324,7 @@ export interface components {
     /**
      * UpdateReminderIn
      * @description 修改提醒（PATCH：只改传了的字段）。``rrule: null`` 表示改成单次提醒（须同时给出 ``fireAt``）；
-     *     ``note: null`` 表示清空备注。
+     *     ``note: null`` 表示清空备注；``advance: null`` 或 ``[]`` 表示去掉提前提醒。
      */
     UpdateReminderIn: {
       title?: components['schemas']['Title'] | null;
@@ -2293,6 +2333,7 @@ export interface components {
       fireAt?: string | null;
       rrule?: components['schemas']['RRule'] | null;
       timezone?: components['schemas']['TimezoneName'] | null;
+      advance?: components['schemas']['Advance'] | null;
     };
     /**
      * UsageStatsOut

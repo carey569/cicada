@@ -6,6 +6,7 @@ import { fromDateTimeLocalValue } from '../../../shared/lib/format-date';
 import { getUserTimeZone } from '../../../shared/lib/timezone';
 import { showToast } from '../../../shared/lib/toast';
 import { createReminder, updateReminder } from '../api';
+import { sortAdvance } from '../lib/advance-options';
 import { repeatToRrule } from '../lib/rrule-options';
 import { reminderPath, type Reminder, type ReminderFormValues } from '../model';
 import { useInvalidateReminders } from './useInvalidateReminders';
@@ -21,7 +22,13 @@ export interface ReminderFieldErrors {
 export function toReminderRequest(
   values: ReminderFormValues,
   timeZone: string,
-): { title: string; note: string | null; fireAt: string; rrule: string | null } {
+): {
+  title: string;
+  note: string | null;
+  fireAt: string;
+  rrule: string | null;
+  advance: string[];
+} {
   const fireAt = fromDateTimeLocalValue(values.fireAtLocal, timeZone);
   if (fireAt === undefined) {
     throw new ApiError('INVALID_ARGUMENT', '请选择提醒时间', 400);
@@ -32,6 +39,7 @@ export function toReminderRequest(
     note: values.note.trim() === '' ? null : values.note.trim(),
     fireAt,
     rrule: rrule ?? null,
+    advance: sortAdvance(values.advance),
   };
 }
 
@@ -70,6 +78,7 @@ export function useSaveReminder(existing: Reminder | undefined, initial: Reminde
         note?: string | null;
         fireAt?: string;
         rrule?: string | null;
+        advance?: string[];
       } = {};
       if (next.title !== previous.title) patch.title = next.title;
       if (next.note !== previous.note) patch.note = next.note;
@@ -77,6 +86,7 @@ export function useSaveReminder(existing: Reminder | undefined, initial: Reminde
         patch.fireAt = next.fireAt;
         patch.rrule = next.rrule;
       }
+      if (next.advance.join(',') !== previous.advance.join(',')) patch.advance = next.advance;
       if (Object.keys(patch).length === 0) return existing;
       return updateReminder(existing.id, patch);
     },

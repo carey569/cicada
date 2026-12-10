@@ -306,3 +306,40 @@ async def test_worker_pushes_at_deadline(settings: Settings, database: Database)
 class _SystemClock:
     def now(self) -> datetime:
         return datetime.now(UTC)
+
+
+async def test_advance_round_trip_fire_and_dedupe(db: Db) -> None:
+    rid = await db.new(3 * 24 * 60, advance=(timedelta(days=1), timedelta(hours=2)))
+    async with db.uow() as uow:
+        loaded = await uow.reminders.get(rid)
+        assert loaded.advance == (timedelta(days=1), timedelta(hours=2))
+        assert loaded.notice_at == NOW + timedelta(days=2)
+        assert loaded.next_fire_at == NOW + timedelta(days=2)
+    assert await db.scalar("SELECT advance_minutes FROM reminders WHERE id = :i", i=rid) == [
+        1440,
+        120,
+    ]
+    report = await db.fire_due()(NOW + timedelta(days=2, seconds=5))
+    assert report.fired == 1
+    kind = await db.scalar("SELECT kind || ':' || lead_seconds FROM reminder_fires")
+    assert kind == "advance:86400"
+    async with db.uow() as uow:
+        assert (await uow.reminders.get(rid)).notice_at == NOW + timedelta(days=3, hours=-2)
+        duplicate = ReminderFire(
+            id=None,
+            reminder_id=rid,
+            kind=FireKind.ADVANCE,
+            occurrence_at=NOW + timedelta(days=3),
+            fired_at=NOW,
+            late_seconds=0,
+            skipped_count=0,
+            delivery_status=DeliveryStatus.PENDING,
+            lead_seconds=86400,
+        )
+        assert await uow.reminders.add_fire(duplicate) is None
+    with pytest.raises(sqlalchemy.exc.IntegrityError, match="reminders_notice_only_active"):
+        async with db.database.transaction() as session:
+            await session.execute(
+                text("UPDATE reminders SET status = 'done', next_fire_at = NULL WHERE id = :i"),
+                {"i": rid},
+            )

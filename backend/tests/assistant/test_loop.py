@@ -177,6 +177,8 @@ async def test_create_reminder_emits_event_with_source_message() -> None:
         "title": "给妈妈打电话",
         "nextFireAt": "2026-12-08 09:00 星期二",
         "rrule": None,
+        "advance": [],
+        "nextNoticeAt": None,
         "status": "active",
     }
     assert [r.title for r in harness.store.turns[run.started.turn_id].reminder_refs] == [

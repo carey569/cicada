@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-09
+- 最后更新：2026-12-10
 - 状态：评审中
 
 对应总方案 [§4.1、§4.2、§4.4（SSE 事件）、§4.5](2026-12-07-cicada-design.md)。共用约定见 [详细设计索引](2026-12-07-detailed-design-index.md)，分层和依赖规则见 [前端架构规范](../standards/2026-12-07-frontend-architecture.md)，写法见 [TypeScript 编码规范](../standards/2026-12-07-typescript-coding-standards.md)。本文路径都相对 `frontend/`。
@@ -209,8 +209,9 @@
   - 标题（必填）、备注；
   - 时间：原生 `<input type="datetime-local">`，按用户时区理解，提交时转成带时区的 RFC 3339；
   - 重复：不重复 / 每天 / 工作日 / 每周（当天星期几）/ 每月（当天日期）/ 自定义 RRULE（高级，直接输入文本，交给后端校验）。对应 `FREQ=DAILY`、`FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR`、`FREQ=WEEKLY;BYDAY=<当天>`、`FREQ=MONTHLY;BYMONTHDAY=<当天>`；
+  - 提前提醒（2026-12-10 增加）：多选「提前 30 天 / 1 周 / 3 天 / 1 天 / 2 小时 / 30 分钟」，最多 5 个，提交 ISO 8601 时长（`P30D` 等）；对话或记录里设的其它提前量也列出来，原样保留；
   - 错误：`REMINDER_IN_PAST`「这个时间已经过了」、`REMINDER_INVALID_RRULE`「重复规则无效」，提示显示在对应字段下面。
-- **详情**（`ReminderDetailPage`，也是推送点开的页面）：大号标题、触发时间、重复规则的中文描述、来源（「来自记录 #123」或「来自对话」，可点击）、大按钮「完成」「推迟」，以及「编辑」「删除」。iOS 通知没有动作按钮，用户点开通知后就在这里操作。
+- **详情**（`ReminderDetailPage`，也是推送点开的页面）：大号标题、触发时间、重复规则的中文描述、提前提醒（「提前 30 天、1 周」及下一次提前提醒的时间）、来源（「来自记录 #123」或「来自对话」，可点击）、大按钮「完成」「推迟」，以及「编辑」「删除」。iOS 通知没有动作按钮，用户点开通知后就在这里操作。
 - **推送引导横幅**：reminders 模块从 settings 模块的 `index.ts` 引入 `PushPromptBanner`，未开启推送时显示。
 
 状态：加载骨架屏；空：「没有提醒。在『记』或『问』里说一句『明天 9 点提醒我……』就能创建。」；错误：`ErrorState`。
@@ -544,7 +545,7 @@ export function toUserMessage(err: unknown): string;  // 未登记的错误码�
 | `auth` | `LoginPage`、`LoginForm` | `useSession`、`useLogin`、`useLogout` | `fetchMe`、`login`、`logout` | `Session` |
 | `capture` | `CapturePage`、`CaptureComposer`、`RecordButton`、`RecordingBar`、`AttachmentSheet`、`CaptureTimeline`、`TimelineItem`、`PendingUploadItem`、`DetectedReminderCard` | `useCaptureDraft`、`useRecorder`、`useOfflineQueue`、`useCaptureTimeline`、`useRetryRecord` | `createTextRecord`、`uploadRecordFile`、`fetchRecentRecords`、`retryRecord` | `TimelineEntry`、`PendingCapture` |
 | `chat` | `ChatPage`、`ConversationDrawer`、`MessageList`、`UserMessage`、`AssistantMessage`、`MarkdownAnswer`、`CitationChip`、`CitationCard`、`ToolStatusLine`、`ReminderCard`、`ChatComposer`、`SuggestedQuestions` | `useConversation`、`useConversationList`、`useChatStream`、`useCreateConversation` | `createConversation`、`fetchConversation`、`fetchConversations`、`sendMessage`（返回事件流） | `Conversation`、`ChatMessage`、`ChatEvent`、`Citation` |
-| `reminders` | `ReminderListPage`、`ReminderDetailPage`、`ReminderEditPage`、`ReminderRow`、`SnoozeSheet`、`ReminderForm`、`RepeatPicker` | `useReminderList`、`useReminder`、`useSaveReminder`、`useCompleteReminder`、`useSnoozeReminder`、`useCancelReminder` | `fetchReminders`、`fetchReminder`、`createReminder`、`updateReminder`、`completeReminder`、`snoozeReminder`、`deleteReminder` | `Reminder`、`ReminderStatus`、`RepeatOption` |
+| `reminders` | `ReminderListPage`、`ReminderDetailPage`、`ReminderEditPage`、`ReminderRow`、`SnoozeSheet`、`ReminderForm`、`RepeatPicker`、`AdvancePicker` | `useReminderList`、`useReminder`、`useSaveReminder`、`useCompleteReminder`、`useSnoozeReminder`、`useCancelReminder` | `fetchReminders`、`fetchReminder`、`createReminder`、`updateReminder`、`completeReminder`、`snoozeReminder`、`deleteReminder` | `Reminder`、`ReminderStatus`、`RepeatOption` |
 | `library` | `RecordListPage`、`RecordDetailPage`、`SearchBar`、`KindFilter`、`DateRangeFilter`、`RecordListItem`、`RecordContentView`、`TagEditor` | `useRecordFilters`（读写 URL 参数）、`useRecordSearch`、`useRecord`、`useUpdateRecord`、`useDeleteRecord` | `searchRecords`、`fetchRecord`、`updateRecord`、`deleteRecord` | `Record`、`RecordKind`、`RecordStatus`、`RecordFilters` |
 | `settings` | `SettingsPage`、`PushSettings`、`PushPromptBanner`、`IosInstallGuide`、`UsageSummary`、`ThemeSwitch`、`ExportButton`、`AppVersion` | `usePushSubscription`、`usePushStatus`、`useUsageStats`、`useExport`、`useTheme` | `fetchVapidKey`、`createPushSubscription`、`deletePushSubscription`、`sendTestPush`、`fetchUsageStats`、`exportAll` | `PushStatus`、`UsageStats` |
 

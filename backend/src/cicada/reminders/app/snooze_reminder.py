@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..domain.errors import ReminderNotActiveError
-from ..domain.model import AckAction, FireId, ReminderFire, ReminderId, ReminderStatus
+from ..domain.model import AckAction, FireId, FireKind, ReminderFire, ReminderId, ReminderStatus
 from ..domain.snooze import SnoozeHours, SnoozeOption, resolve_snooze_until
 from ._fires import latest_open_fire, load_fire
 from .ports import SUBJECT_TYPE, Clock, UnitOfWorkFactory
@@ -58,6 +58,8 @@ class SnoozeReminder:
             else:
                 fire = await latest_open_fire(uow, reminder, now)
 
+            if fire is not None and fire.kind is FireKind.ADVANCE:
+                raise ReminderNotActiveError("提前提醒不能推迟，到时间还会正式提醒")
             if fire is not None:
                 occurrence = fire.occurrence_at
             elif reminder.can_snooze_without_fire:

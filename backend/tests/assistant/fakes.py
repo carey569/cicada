@@ -446,6 +446,7 @@ class FakeReminderBook:
         rrule: str | None,
         note: str | None,
         source_message_id: str,
+        advance: tuple[str, ...] = (),
     ) -> ReminderView:
         self.order.append(f"create:{title}")
         if fire_at < self.clock.now() - timedelta(seconds=60):
@@ -459,6 +460,7 @@ class FakeReminderBook:
             fire_at=fire_at.astimezone(UTC),
             next_fire_at=fire_at.astimezone(UTC),
             rrule=rrule,
+            advance=advance,
         )
         self.reminders[reminder_id] = view
         self.created.append((title, source_message_id))
@@ -485,6 +487,8 @@ class FakeReminderBook:
             view = replace(view, fire_at=changes.fire_at, next_fire_at=changes.fire_at)
         if changes.rrule is not KEEP:
             view = replace(view, rrule=changes.rrule if isinstance(changes.rrule, str) else None)
+        if isinstance(changes.advance, tuple):
+            view = replace(view, advance=changes.advance)
         self.reminders[reminder_id] = view
         return view
 

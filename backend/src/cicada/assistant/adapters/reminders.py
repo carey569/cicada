@@ -6,7 +6,7 @@ reminders 的领域异常转换成 ``ToolDomainError``，错误码与 reminders 
 导出在调用时才查找，对模块构建顺序没有要求。
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from cicada.assistant.app.kernel.tools import ToolDomainError
 from cicada.assistant.app.ports import (
@@ -15,6 +15,7 @@ from cicada.assistant.app.ports import (
     ReminderStatusFilter,
     ReminderView,
 )
+from cicada.platform.durations import format_duration, parse_duration
 from cicada.platform.modules import ExportRegistry, MissingExportError
 from cicada.reminders.app.cancel_reminder import CancelReminder, CancelReminderCommand
 from cicada.reminders.app.create_reminder import CreateReminder, CreateReminderCommand
@@ -64,7 +65,19 @@ def _view(view: RemindersView) -> ReminderView:
         fire_at=view.fire_at,
         next_fire_at=view.next_fire_at,
         rrule=view.rrule,
+        advance=tuple(format_duration(a) for a in view.advance),
+        next_notice_at=view.next_notice_at,
+        notices=()
+        if view.status != "active" or view.due_at is None
+        else tuple((format_duration(a), view.due_at - a) for a in view.advance),
     )
+
+
+def _durations(values: tuple[str, ...]) -> tuple[timedelta, ...]:
+    try:
+        return tuple(parse_duration(v) for v in values)
+    except ValueError as err:
+        raise ToolDomainError("INVALID_ARGUMENT", str(err)) from err
 
 
 class RemindersAdapter:
@@ -86,9 +99,11 @@ class RemindersAdapter:
         rrule: str | None,
         note: str | None,
         source_message_id: str,
+        advance: tuple[str, ...] = (),
     ) -> ReminderView:
         """新建提醒（``source = 'chat'``）。"""
         create = self._require("create_reminder", CreateReminder)
+        leads = _durations(advance)
         try:
             view = await create(
                 CreateReminderCommand(
@@ -100,6 +115,7 @@ class RemindersAdapter:
                     source_message_id=int(source_message_id)
                     if source_message_id.isdigit()
                     else None,
+                    advance=leads,
                 )
             )
         except ReminderError as err:
@@ -138,6 +154,7 @@ class RemindersAdapter:
             fire_at=UNSET if isinstance(changes.fire_at, Keep) else changes.fire_at,
             rrule=UNSET if isinstance(changes.rrule, Keep) else changes.rrule,
             note=UNSET if isinstance(changes.note, Keep) else changes.note,
+            advance=UNSET if isinstance(changes.advance, Keep) else _durations(changes.advance),
         )
         try:
             view = await update(command)

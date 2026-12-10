@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ..domain.model import (
+    FireKind,
     Reminder,
     ReminderFire,
     ReminderStatus,
@@ -63,8 +64,12 @@ class FireReport:
 
 
 def reminder_notification(reminder: Reminder, fire: ReminderFire) -> Notification:
-    """提醒到点的推送内容（详细设计 §4.10）。"""
+    """提醒到点的推送内容（详细设计 §4.10）。
+
+    提前提醒不带按钮：「完成」会把单次提醒整条结束，「10 分钟后」对提前提醒也没有意义。
+    """
     notice = reminder_notice(reminder, fire)
+    advance = fire.kind is FireKind.ADVANCE
     return Notification(
         title=notice.title,
         body=notice.body,
@@ -73,9 +78,9 @@ def reminder_notification(reminder: Reminder, fire: ReminderFire) -> Notificatio
         kind="reminder",
         reminder_id=str(reminder.id),
         fire_id=None if fire.id is None else str(fire.id),
-        actions=REMINDER_ACTIONS,
+        actions=() if advance else REMINDER_ACTIONS,
         ttl_seconds=REMINDER_TTL_SECONDS,
-        urgency="high",
+        urgency="normal" if advance else "high",
     )
 
 
@@ -126,6 +131,7 @@ class FireDueReminders:
             reminder.rrule is not None
             and reminder.due_at is not None
             and not reminder.is_snooze_due(now)
+            and not reminder.is_notice_due(now)
         ):
             window = await self._recurrence.window(
                 reminder.rrule, reminder.anchor_at, reminder.timezone, reminder.due_at, now
@@ -147,7 +153,8 @@ class FireDueReminders:
             outcome.as_event_data(fire.id),
         )
         if not outcome.deliver:
-            report.missed += 1
+            if outcome.kind is not FireKind.ADVANCE:  # 过期的提前提醒悄悄跳过，不算进错过汇总
+                report.missed += 1
             return None
         report.fired += 1
         return fire

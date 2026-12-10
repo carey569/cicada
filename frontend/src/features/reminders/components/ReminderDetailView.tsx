@@ -87,6 +87,16 @@ export function ReminderDetailView({ reminder }: ReminderDetailViewProps) {
             <dd>{formatDateTime(reminder.snoozeUntil, reminder.timeZone)}</dd>
           </>
         )}
+        {reminder.advanceLabel !== undefined && (
+          <>
+            <dt className="text-muted">提前提醒</dt>
+            <dd>
+              {reminder.advanceLabel}
+              {reminder.nextNoticeAt !== undefined &&
+                `（下一次 ${formatDateTime(reminder.nextNoticeAt, reminder.timeZone)}）`}
+            </dd>
+          </>
+        )}
         {reminder.rrule !== undefined && (
           <>
             <dt className="text-muted">重复</dt>

@@ -152,6 +152,8 @@ class ReminderIntent:
     note: str
     confidence: float
     evidence: str
+    advance: tuple[str, ...] = ()
+    """提前提醒（ISO 8601 时长，如 ``P30D``），原样交给 reminders；不参与指纹。"""
 
     def fingerprint(self) -> str:
         """``sha1(title|fire_at|rrule)``：重试时用它去重，避免重复建提醒。"""
@@ -191,6 +193,7 @@ class ReminderSuggestion:
     evidence: str
     reason: str | None = None
     accepted_reminder_id: int | None = None
+    advance: tuple[str, ...] = ()
 
     @property
     def accepted(self) -> bool:
@@ -209,6 +212,7 @@ class ReminderSuggestion:
             confidence=intent.confidence,
             evidence=intent.evidence,
             reason=reason,
+            advance=intent.advance,
         )
 
     def to_intent(self) -> ReminderIntent:
@@ -220,6 +224,7 @@ class ReminderSuggestion:
             note=self.note,
             confidence=self.confidence,
             evidence=self.evidence,
+            advance=self.advance,
         )
 
 

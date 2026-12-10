@@ -49,6 +49,7 @@ export function ReminderRow({
           <p className="truncate text-sm text-muted">
             {recurrence !== undefined && `${recurrence} · 下次 `}
             {formatShortDateTime(time, undefined, reminder.timeZone)}
+            {!done && reminder.advanceLabel !== undefined && ` · ${reminder.advanceLabel}`}
             {reminder.status === 'cancelled' && ' · 已取消'}
           </p>
         </div>

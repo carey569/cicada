@@ -19,6 +19,9 @@ function reminder(id: string, title: string, status: string, rrule: string | nul
     recurrenceLabel: rrule === null ? null : '每周一 08:30',
     dueAt: '2026-12-08T11:00:00Z',
     nextFireAt: status === 'active' ? '2026-12-08T11:00:00Z' : null,
+    advance: rrule === null ? [] : ['P1D'],
+    advanceLabel: rrule === null ? null : '提前 1 天',
+    nextNoticeAt: null,
     snoozeUntil: null,
     lastFiredAt: null,
     source: 'manual',
@@ -63,7 +66,7 @@ describe('ReminderListPage', () => {
       within(screen.getByRole('region', { name: '即将到来' })).getByText('交周报'),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole('region', { name: '重复' })).getByText(/每周一 08:30/),
+      within(screen.getByRole('region', { name: '重复' })).getByText(/每周一 08:30.*提前 1 天/),
     ).toBeInTheDocument();
     // 已完成默认折叠
     expect(screen.getByRole('button', { name: /已完成（1）/ })).toHaveAttribute(

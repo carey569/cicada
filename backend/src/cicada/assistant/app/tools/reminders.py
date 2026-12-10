@@ -12,6 +12,7 @@ from ..kernel.tools import (
     OMITTED,
     Doc,
     Length,
+    MaxItems,
     Nullable,
     Omitted,
     Pattern,
@@ -26,6 +27,8 @@ from ..ports import KEEP, Keep, ReminderBook, ReminderChanges, ReminderView
 from ..timefmt import local_minute
 
 ID_PATTERN = "^[0-9]+$"
+DURATION_PATTERN = "^P(\\d+W)?(\\d+D)?(T(\\d+H)?(\\d+M)?)?$"
+type Duration = Annotated[str, Pattern(DURATION_PATTERN)]
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,14 @@ class CreateReminderArgs:
         Length(max=200),
     ] = None
     note: Annotated[str | None, Doc("补充说明"), Length(max=500)] = None
+    advance: Annotated[
+        tuple[Duration, ...] | None,
+        MaxItems(5),
+        Doc(
+            "提前提醒：每次正式提醒之前再各提醒一次，ISO 8601 时长，"
+            '如 ["P30D", "P7D"]（提前一个月写 P30D）、["PT2H"]；不需要就不填'
+        ),
+    ] = None
 
 
 @dataclass(frozen=True)
@@ -73,6 +84,12 @@ class UpdateReminderArgs:
         Doc("新的重复规则；传 null 表示改为不重复"),
     ] = OMITTED
     note: Annotated[str | Omitted | None, Nullable(), Length(max=500)] = OMITTED
+    advance: Annotated[
+        tuple[Duration, ...] | Omitted | None,
+        Nullable(),
+        MaxItems(5),
+        Doc("新的提前提醒（ISO 8601 时长）；传 [] 或 null 表示去掉提前提醒"),
+    ] = OMITTED
 
 
 @dataclass(frozen=True)
@@ -82,16 +99,29 @@ class CancelReminderArgs:
     id: Annotated[str, Pattern(ID_PATTERN)]
 
 
-def reminder_payload(view: ReminderView, timezone: str) -> dict[str, object]:
-    """``create_reminder`` / ``update_reminder`` 的结果。"""
-    next_fire = view.next_fire_at
+def reminder_payload(view: ReminderView, timezone: str, now: datetime) -> dict[str, object]:
+    """``create_reminder`` / ``update_reminder`` 的结果。
+
+    ``advance`` 列出这一次的每个提前提醒及时间；已经过去的不会补发（``passed``），复述时要说清楚。
+    """
     return {
         "id": view.reminder_id,
         "title": view.title,
-        "nextFireAt": None if next_fire is None else local_minute(next_fire, timezone),
+        "nextFireAt": _local(view.next_fire_at, timezone),
         "rrule": view.rrule,
+        "advance": [
+            {"lead": lead, "at": local_minute(at, timezone), "passed": at <= now}
+            for lead, at in view.notices
+        ]
+        if view.notices
+        else [{"lead": lead} for lead in view.advance],
+        "nextNoticeAt": _local(view.next_notice_at, timezone),
         "status": view.status,
     }
+
+
+def _local(value: datetime | None, timezone: str) -> str | None:
+    return None if value is None else local_minute(value, timezone)
 
 
 def reminder_ref(view: ReminderView) -> ReminderRef:
@@ -114,10 +144,9 @@ def list_reminders_tool(book: ReminderBook) -> ToolSpec:
                 "id": v.reminder_id,
                 "title": v.title,
                 "note": v.note,
-                "nextFireAt": None
-                if v.next_fire_at is None
-                else local_minute(v.next_fire_at, turn.timezone),
+                "nextFireAt": _local(v.next_fire_at, turn.timezone),
                 "rrule": v.rrule,
+                "advance": list(v.advance),
                 "status": v.status,
             }
             for v in views
@@ -145,15 +174,18 @@ def create_reminder_tool(book: ReminderBook) -> ToolSpec:
             args.rrule,
             args.note,
             source_message_id=str(turn.last_assistant_id),
+            advance=args.advance or (),
         )
         return ToolResult(
-            payload=reminder_payload(view, turn.timezone), reminder_changes=(reminder_ref(view),)
+            payload=reminder_payload(view, turn.timezone, turn.started_at),
+            reminder_changes=(reminder_ref(view),),
         )
 
     return make_tool(
         name="create_reminder",
         description=(
-            "创建提醒。只在用户明确要求提醒时使用。fire_at 是第一次提醒的时间；重复提醒再填 rrule。"
+            "创建提醒。只在用户明确要求提醒时使用。fire_at 是第一次提醒的时间；重复提醒再填 rrule；"
+            "要提前几天 / 几小时再提醒时填 advance，不要另建提醒。"
         ),
         args_type=CreateReminderArgs,
         permission=ToolPermission.WRITE_OWN,
@@ -169,25 +201,32 @@ def update_reminder_tool(book: ReminderBook) -> ToolSpec:
     async def handle(turn: TurnContext, args: UpdateReminderArgs) -> ToolResult:
         rrule: str | Keep | None = KEEP if isinstance(args.rrule, Omitted) else args.rrule
         note: str | Keep | None = KEEP if isinstance(args.note, Omitted) else args.note
+        advance: tuple[str, ...] | Keep = (
+            KEEP if isinstance(args.advance, Omitted) else (args.advance or ())
+        )
         changes = ReminderChanges(
             title=KEEP if args.title is None else args.title,
             fire_at=KEEP if args.fire_at is None else args.fire_at,
             rrule=rrule,
             note=note,
+            advance=advance,
         )
         if all(
             isinstance(v, Keep)
-            for v in (changes.title, changes.fire_at, changes.rrule, changes.note)
+            for v in (changes.title, changes.fire_at, changes.rrule, changes.note, changes.advance)
         ):
-            raise ToolArgumentError("除 id 外至少要给出 title、fire_at、rrule、note 中的一个")
+            raise ToolArgumentError(
+                "除 id 外至少要给出 title、fire_at、rrule、note、advance 中的一个"
+            )
         view = await book.update(args.id, changes)
         return ToolResult(
-            payload=reminder_payload(view, turn.timezone), reminder_changes=(reminder_ref(view),)
+            payload=reminder_payload(view, turn.timezone, turn.started_at),
+            reminder_changes=(reminder_ref(view),),
         )
 
     return make_tool(
         name="update_reminder",
-        description="修改一条提醒的内容、时间或重复规则。推迟提醒也用它改 fire_at。",
+        description="修改一条提醒的内容、时间、重复规则或提前提醒。推迟提醒也用它改 fire_at。",
         args_type=UpdateReminderArgs,
         permission=ToolPermission.WRITE_OWN,
         label=lambda a: f"正在修改提醒 #{a.id}",

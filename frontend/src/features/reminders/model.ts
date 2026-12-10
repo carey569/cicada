@@ -15,8 +15,14 @@ export interface Reminder {
   /** 后端生成的重复规则中文描述，如「每周一 09:30」 */
   recurrenceLabel: string | undefined;
   dueAt: Date | undefined;
-  /** 已完成 / 已取消时为空 */
+  /** 下一次正式提醒（含推迟，不含提前提醒）；已完成 / 已取消时为空 */
   nextFireAt: Date | undefined;
+  /** 提前提醒（ISO 8601 时长，如 P30D），从早到晚 */
+  advance: string[];
+  /** 后端生成的提前提醒描述，如「提前 30 天、1 周」 */
+  advanceLabel: string | undefined;
+  /** 下一次提前提醒的时间 */
+  nextNoticeAt: Date | undefined;
   snoozeUntil: Date | undefined;
   lastFiredAt: Date | undefined;
   source: ReminderSource;
@@ -54,6 +60,8 @@ export interface ReminderFormValues {
   fireAtLocal: string;
   repeat: RepeatOption;
   customRrule: string;
+  /** 提前提醒（ISO 8601 时长） */
+  advance: string[];
 }
 
 /** 提醒卡片（对话、记录里显示的摘要） */

@@ -7,6 +7,7 @@ reminders 必须在 records 之前构建（``MODULE_BUILDERS`` 里排在前面�
 import logging
 from collections.abc import Sequence
 
+from cicada.platform.durations import parse_duration
 from cicada.platform.modules import ExportRegistry
 from cicada.records.app.errors import ReminderRejectedError
 from cicada.records.app.ports import LinkedReminder, ScheduledReminder
@@ -44,6 +45,10 @@ class RemindersGateway:
         create = self._export("create_reminder", CreateReminder)
         if create is None:
             raise ReminderRejectedError("提醒服务不可用")
+        try:
+            advance = tuple(parse_duration(v) for v in intent.advance)
+        except ValueError as err:
+            raise ReminderRejectedError(str(err)) from err
         command = CreateReminderCommand(
             title=intent.title[:MAX_TITLE_CHARS],
             fire_at=intent.fire_at,
@@ -51,6 +56,7 @@ class RemindersGateway:
             rrule=intent.rrule,
             source="capture",
             source_record_id=source_record_id,
+            advance=advance,
         )
         try:
             view = await create(command)

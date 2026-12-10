@@ -4,12 +4,14 @@ from dataclasses import dataclass
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from .model import LATE_NOTE_AFTER, Reminder, ReminderFire
+from .advance_label import describe_lead
+from .model import LATE_NOTE_AFTER, FireKind, Reminder, ReminderFire
 from .recurrence_label import describe_recurrence
 
 TITLE_MAX_CHARS = 60
 BODY_MAX_CHARS = 200
 _SEPARATOR = " · "
+_WEEKDAYS = "一二三四五六日"
 
 
 @dataclass(frozen=True)
@@ -35,9 +37,19 @@ def describe_lateness(late: timedelta) -> str | None:
 
 
 def reminder_notice(reminder: Reminder, fire: ReminderFire) -> NoticeText:
-    """组装提醒推送的标题和正文。"""
+    """组装提醒推送的标题和正文。
+
+    提前提醒：标题「还有 1 周：爸爸生日」，正文从正式那次的日期写起，如「5 月 5 日 周三 08:00」。
+    """
     local = fire.occurrence_at.astimezone(ZoneInfo(reminder.timezone))
-    segments = [f"{local:%H:%M}"]
+    advance = fire.kind is FireKind.ADVANCE and fire.lead_seconds > 0
+    if advance:
+        when = f"{local.month} 月 {local.day} 日 周{_WEEKDAYS[local.weekday()]} {local:%H:%M}"
+        title = f"还有 {describe_lead(timedelta(seconds=fire.lead_seconds))}：{reminder.title}"
+    else:
+        when = f"{local:%H:%M}"
+        title = f"提醒：{reminder.title}"
+    segments = [when]
     late = describe_lateness(timedelta(seconds=fire.late_seconds))
     if late:
         segments.append(late)
@@ -47,7 +59,7 @@ def reminder_notice(reminder: Reminder, fire: ReminderFire) -> NoticeText:
     if reminder.source_record_id is not None:
         segments.append(f"来自记录 #{reminder.source_record_id}")
     return NoticeText(
-        title=_truncate(f"提醒：{reminder.title}", TITLE_MAX_CHARS),
+        title=_truncate(title, TITLE_MAX_CHARS),
         body=_truncate(_SEPARATOR.join(segments), BODY_MAX_CHARS),
     )
 

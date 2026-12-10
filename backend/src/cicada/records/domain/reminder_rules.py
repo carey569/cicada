@@ -66,6 +66,7 @@ def plan_reminders(
             note=raw.note.strip(),
             confidence=clamp_confidence(raw.confidence),
             evidence=raw.evidence.strip(),
+            advance=raw.advance,
         )
         if not intent.title or intent.confidence < policy.suggest_confidence:
             continue

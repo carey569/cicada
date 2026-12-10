@@ -1,15 +1,19 @@
 """用例返回给调用方（路由、assistant / records 的适配器）的结果对象。"""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from ..domain.advance_label import describe_advance
 from ..domain.model import Reminder, ReminderFire, ReminderSource
 from ..domain.recurrence_label import describe_recurrence
 
 
 @dataclass(frozen=True)
 class ReminderView:
-    """一条提醒。时间都是 UTC；``fire_at`` 即 ``anchor_at``（重复提醒是第一次的时间）。"""
+    """一条提醒。时间都是 UTC；``fire_at`` 即 ``anchor_at``（重复提醒是第一次的时间）。
+
+    ``next_fire_at`` 是下一次正式提醒（含推迟，不含提前提醒）；提前提醒看 ``next_notice_at``。
+    """
 
     id: int
     title: str
@@ -32,6 +36,9 @@ class ReminderView:
     cancelled_at: datetime | None
     created_at: datetime | None
     updated_at: datetime | None
+    advance: tuple[timedelta, ...] = ()
+    advance_label: str | None = None
+    next_notice_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +54,7 @@ class ReminderFireView:
     delivery_status: str
     ack_action: str | None
     acked_at: datetime | None
+    lead_seconds: int = 0
 
 
 @dataclass(frozen=True)
@@ -81,7 +89,7 @@ def to_view(reminder: Reminder) -> ReminderView:
         rrule=reminder.rrule,
         recurrence_label=describe_recurrence(reminder.rrule, reminder.anchor_at, reminder.timezone),
         due_at=reminder.due_at,
-        next_fire_at=reminder.next_fire_at,
+        next_fire_at=reminder.next_reminder_at,
         snooze_until=reminder.snooze_until,
         last_fired_at=reminder.last_fired_at,
         source=reminder.source,
@@ -93,6 +101,9 @@ def to_view(reminder: Reminder) -> ReminderView:
         cancelled_at=reminder.cancelled_at,
         created_at=reminder.created_at,
         updated_at=reminder.updated_at,
+        advance=reminder.advance,
+        advance_label=describe_advance(reminder.advance),
+        next_notice_at=reminder.notice_at,
     )
 
 
@@ -110,4 +121,5 @@ def to_fire_view(fire: ReminderFire) -> ReminderFireView:
         delivery_status=fire.delivery_status.value,
         ack_action=None if fire.ack_action is None else fire.ack_action.value,
         acked_at=fire.acked_at,
+        lead_seconds=fire.lead_seconds,
     )

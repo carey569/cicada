@@ -1,8 +1,12 @@
-"""reminders 的 ORM 模型：``reminders``、``reminder_fires``。表由迁移 ``0005_reminders`` 创建（DDL 以迁移为准）。"""
+"""reminders 的 ORM 模型：``reminders``、``reminder_fires``。
+
+表由迁移 ``0005_reminders`` 创建，``0009_reminder_advance`` 加了提前提醒的列（DDL 以迁移为准）。
+"""
 
 from datetime import datetime
 
 from sqlalchemy import (
+    ARRAY,
     BigInteger,
     CheckConstraint,
     DateTime,
@@ -39,6 +43,10 @@ class ReminderRow(Base):
             "(snooze_until IS NULL) = (snoozed_occurrence_at IS NULL)",
             name=conv("reminders_snooze_pair"),
         ),
+        CheckConstraint("cardinality(advance_minutes) <= 5", name="advance_minutes"),
+        CheckConstraint(
+            "notice_at IS NULL OR status = 'active'", name=conv("reminders_notice_only_active")
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -66,6 +74,10 @@ class ReminderRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    advance_minutes: Mapped[list[int]] = mapped_column(
+        ARRAY(Integer), nullable=False, server_default=text("'{}'")
+    )
+    notice_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 Index(
@@ -86,7 +98,7 @@ class ReminderFireRow(Base):
 
     __tablename__ = "reminder_fires"
     __table_args__ = (
-        CheckConstraint("kind IN ('scheduled', 'snoozed', 'missed')", name="kind"),
+        CheckConstraint("kind IN ('scheduled', 'snoozed', 'missed', 'advance')", name="kind"),
         CheckConstraint(
             "delivery_status IN ('pending', 'sent', 'failed', 'skipped')", name="delivery_status"
         ),
@@ -106,11 +118,20 @@ class ReminderFireRow(Base):
     failed: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     ack_action: Mapped[str | None] = mapped_column(Text)
     acked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lead_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
 
+Index(
+    "reminder_fires_advance_uniq",
+    ReminderFireRow.reminder_id,
+    ReminderFireRow.occurrence_at,
+    ReminderFireRow.lead_seconds,
+    unique=True,
+    postgresql_where=ReminderFireRow.kind == "advance",
+)
 Index(
     "reminder_fires_scheduled_uniq",
     ReminderFireRow.reminder_id,

@@ -126,6 +126,17 @@ async def test_enricher_keeps_date_only_reminder_at_nine(router: ModelRouter) ->
     assert result.reminder_intents[0].fire_at == datetime(2026, 12, 9, 9, 0, tzinfo=SHANGHAI)
 
 
+async def test_enricher_keeps_valid_advance_only(router: ModelRouter) -> None:
+    raw = intent(
+        "爸爸生日", "2026-12-09T08:00:00+08:00", advance=["p30d", "P7D", "P1M", "x", "P30D"]
+    )
+    fake_chat(router).script([enrichment("爸爸生日", intents=[raw])])
+    result = await ModelEnricher(router).enrich(
+        request("爸爸生日提前一个月、一周提醒"), record_id=1
+    )
+    assert result.reminder_intents[0].advance == ("P30D", "P7D")
+
+
 async def test_enricher_errors_are_translated(router: ModelRouter) -> None:
     enricher = ModelEnricher(router)
     fake_chat(router).script(["不是 JSON", "还不是 JSON"])

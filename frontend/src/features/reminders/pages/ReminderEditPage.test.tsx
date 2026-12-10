@@ -25,6 +25,9 @@ function reminderDto(overrides: Record<string, unknown> = {}) {
     recurrenceLabel: '每周一 09:30',
     dueAt: '2026-12-14T01:30:00Z',
     nextFireAt: '2026-12-14T01:30:00Z',
+    advance: [],
+    advanceLabel: null,
+    nextNoticeAt: null,
     snoozeUntil: null,
     lastFiredAt: null,
     source: 'manual',
@@ -66,8 +69,28 @@ describe('ReminderEditPage', () => {
       note: null,
       fireAt: '2026-12-14T09:30:00+08:00',
       rrule: 'FREQ=WEEKLY;BYDAY=MO',
+      advance: [],
       timezone: 'Asia/Shanghai',
     });
+    setUserTimeZone(undefined);
+  });
+
+  it('勾选提前提醒后一起提交，从早到晚排列', async () => {
+    setUserTimeZone('Asia/Shanghai');
+    let body: unknown;
+    server.use(
+      http.post('*/api/v1/reminders', async ({ request }) => {
+        body = await request.json();
+        return ok(reminderDto(), 201);
+      }),
+    );
+    renderRoutes(routes, '/reminders/new');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('checkbox', { name: '提前 1 周' }));
+    await user.click(screen.getByRole('checkbox', { name: '提前 30 天' }));
+    await fillForm();
+    expect(await screen.findByText('提醒详情')).toBeInTheDocument();
+    expect(body).toMatchObject({ advance: ['P30D', 'P7D'] });
     setUserTimeZone(undefined);
   });
 

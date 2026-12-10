@@ -12,6 +12,7 @@ from cicada.assistant.app.tools.records import SaveRecordArgs, SearchRecordsArgs
 from cicada.assistant.app.tools.reminders import CreateReminderArgs, UpdateReminderArgs
 from tests.assistant.fakes import Harness
 
+DURATION_PATTERN = r"^P(\d+W)?(\d+D)?(T(\d+H)?(\d+M)?)?$"
 CONTRACT: dict[str, dict[str, object]] = {
     "search_records": {
         "type": "object",
@@ -123,6 +124,15 @@ CONTRACT: dict[str, dict[str, object]] = {
                 ),
             },
             "note": {"type": "string", "maxLength": 500, "description": "补充说明"},
+            "advance": {
+                "type": "array",
+                "items": {"type": "string", "pattern": DURATION_PATTERN},
+                "maxItems": 5,
+                "description": (
+                    "提前提醒：每次正式提醒之前再各提醒一次，ISO 8601 时长，"
+                    '如 ["P30D", "P7D"]（提前一个月写 P30D）、["PT2H"]；不需要就不填'
+                ),
+            },
         },
         "required": ["title", "fire_at"],
         "additionalProperties": False,
@@ -143,6 +153,12 @@ CONTRACT: dict[str, dict[str, object]] = {
                 "description": "新的重复规则；传 null 表示改为不重复",
             },
             "note": {"type": ["string", "null"], "maxLength": 500},
+            "advance": {
+                "type": ["array", "null"],
+                "items": {"type": "string", "pattern": DURATION_PATTERN},
+                "maxItems": 5,
+                "description": "新的提前提醒（ISO 8601 时长）；传 [] 或 null 表示去掉提前提醒",
+            },
         },
         "required": ["id"],
         "additionalProperties": False,

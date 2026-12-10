@@ -76,7 +76,14 @@ def _intent_to_json(intent: ReminderIntent) -> dict[str, JsonValue]:
         "note": intent.note,
         "confidence": intent.confidence,
         "evidence": intent.evidence,
+        "advance": list(intent.advance),
     }
+
+
+def _advance(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(v for v in value if isinstance(v, str))
 
 
 def _intent_from_json(data: Mapping[str, Any]) -> ReminderIntent:
@@ -87,6 +94,7 @@ def _intent_from_json(data: Mapping[str, Any]) -> ReminderIntent:
         note=str(data.get("note", "")),
         confidence=float(data.get("confidence", 0.0)),
         evidence=str(data.get("evidence", "")),
+        advance=_advance(data.get("advance")),
     )
 
 
@@ -123,6 +131,7 @@ def _suggestion_to_json(suggestion: ReminderSuggestion) -> dict[str, JsonValue]:
         "evidence": suggestion.evidence,
         "reason": suggestion.reason,
         "accepted_reminder_id": suggestion.accepted_reminder_id,
+        "advance": list(suggestion.advance),
     }
 
 
@@ -138,6 +147,7 @@ def _suggestion_from_json(data: Mapping[str, Any]) -> ReminderSuggestion:
         evidence=str(data.get("evidence", "")),
         reason=_str_or_none(data.get("reason")),
         accepted_reminder_id=int(accepted) if accepted is not None else None,
+        advance=_advance(data.get("advance")),
     )
 
 

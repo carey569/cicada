@@ -87,11 +87,12 @@ class InMemoryReminderRepository:
 
     async def add_fire(self, fire: ReminderFire) -> ReminderFire | None:
         duplicate = self.duplicate_next_fire or (
-            fire.kind is FireKind.SCHEDULED
+            fire.kind in (FireKind.SCHEDULED, FireKind.ADVANCE)
             and any(
-                f.kind is FireKind.SCHEDULED
+                f.kind is fire.kind
                 and f.reminder_id == fire.reminder_id
                 and f.occurrence_at == fire.occurrence_at
+                and f.lead_seconds == fire.lead_seconds
                 for f in self.fires.values()
             )
         )

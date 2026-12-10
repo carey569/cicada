@@ -13,6 +13,7 @@ export function emptyFormValues(timeZone: string, now = new Date()): ReminderFor
     fireAtLocal: toDateTimeLocalValue(nextHour, timeZone),
     repeat: 'none',
     customRrule: '',
+    advance: [],
   };
 }
 
@@ -27,5 +28,6 @@ export function formValuesFromReminder(reminder: Reminder): ReminderFormValues {
     repeat,
     customRrule:
       repeat === 'custom' && reminder.rrule !== undefined ? normalizeRrule(reminder.rrule) : '',
+    advance: reminder.advance,
   };
 }

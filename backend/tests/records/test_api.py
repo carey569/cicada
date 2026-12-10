@@ -508,3 +508,34 @@ async def test_accept_suggestion_rejected_by_reminders(
         url = f"{RECORDS}/{created['id']}/reminder-suggestions/{suggestion['id']}/accept"
         body = envelope(await h.client.post(url), 400, "INVALID_ARGUMENT")
         assert body is None
+
+
+async def test_auto_and_accepted_reminders_keep_advance(
+    settings: Settings, database: Database
+) -> None:
+    fire = tomorrow_nine_beijing()
+    lunar = "FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29"
+    async with records_app(settings) as h:
+        created = await h.create("爸爸生日是农历三月廿九，提前一个月、一周，当天早上 8 点提醒")
+        h.chat.script(
+            [
+                enrichment(
+                    "爸爸生日",
+                    intents=[
+                        intent("爸爸生日", fire, rrule=lunar, advance=["P30D", "P7D"]),
+                        intent("准备礼物", fire, confidence=0.6, advance=["P3D"]),
+                    ],
+                )
+            ]
+        )
+        assert await h.run_jobs() == []
+        record = await h.get(created["id"])
+        [suggestion] = record["reminderSuggestions"]
+        url = f"{RECORDS}/{created['id']}/reminder-suggestions/{suggestion['id']}/accept"
+        envelope(await h.client.post(url), 200)
+        reminders = envelope(await h.client.get("/api/v1/reminders?pageSize=10"), 200)
+        by_title = {r["title"]: r for r in reminders["items"]}
+        assert by_title["爸爸生日"]["advance"] == ["P30D", "P7D"]
+        assert by_title["爸爸生日"]["advanceLabel"] == "提前 30 天、1 周"
+        assert by_title["爸爸生日"]["recurrenceLabel"].startswith("每年农历三月廿九")
+        assert by_title["准备礼物"]["advance"] == ["P3D"]

@@ -280,3 +280,23 @@ async def test_complete_without_body_and_errors(api: Api) -> None:
         "OK",
     )
     assert morning["nextFireAt"] == "2026-12-08T01:00:00Z"
+
+
+async def test_advance_create_patch_and_errors(api: Api) -> None:
+    created = await api.create(fireAt=iso(3 * 24 * 60), advance=["P1D", "PT2H"])
+    assert created["advance"] == ["P1D", "PT2H"]
+    assert created["advanceLabel"] == "提前 1 天、2 小时"
+    assert created["nextNoticeAt"] == iso(2 * 24 * 60)
+    assert created["nextFireAt"] == iso(3 * 24 * 60)
+    rid = created["id"]
+    patched = assert_envelope(
+        await api.client.patch(f"{BASE}/{rid}", json={"advance": ["P1W"]}), 200, "OK"
+    )
+    assert (patched["advance"], patched["advanceLabel"]) == (["P7D"], "提前 1 周")
+    cleared = assert_envelope(
+        await api.client.patch(f"{BASE}/{rid}", json={"advance": None}), 200, "OK"
+    )
+    assert (cleared["advance"], cleared["nextNoticeAt"]) == ([], None)
+    for bad in (["P1M"], ["P400D"], ["P1D"] * 6):
+        payload = {"title": "x", "fireAt": iso(60), "advance": bad}
+        assert_envelope(await api.client.post(BASE, json=payload), 400, "INVALID_ARGUMENT")

@@ -3,6 +3,7 @@ import { fromDateTimeLocalValue } from '../../../shared/lib/format-date';
 import { Button } from '../../../shared/ui/Button';
 import type { ReminderFieldErrors } from '../hooks/useSaveReminder';
 import type { ReminderFormValues } from '../model';
+import { AdvancePicker } from './AdvancePicker';
 import { RepeatPicker } from './RepeatPicker';
 
 export interface ReminderFormProps {
@@ -89,6 +90,10 @@ export function ReminderForm({
         error={errors.repeat}
         onChange={(repeat) => setValues({ ...values, repeat })}
         onCustomChange={(customRrule) => setValues({ ...values, customRrule })}
+      />
+      <AdvancePicker
+        value={values.advance}
+        onChange={(advance) => setValues({ ...values, advance })}
       />
       <label className="flex flex-col gap-1">
         <span className="text-sm text-muted">备注</span>

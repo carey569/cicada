@@ -445,13 +445,19 @@ def enrichment(
 
 
 def intent(
-    title: str, fire_at: datetime | str, *, confidence: float = 0.9, rrule: str | None = None
+    title: str,
+    fire_at: datetime | str,
+    *,
+    confidence: float = 0.9,
+    rrule: str | None = None,
+    advance: list[str] | None = None,
 ) -> dict[str, Any]:
     """一条提醒意图。"""
     return {
         "title": title,
         "fire_at": fire_at if isinstance(fire_at, str) else fire_at.isoformat(),
         "rrule": rrule,
+        "advance": advance or [],
         "note": "",
         "confidence": confidence,
         "evidence": title,

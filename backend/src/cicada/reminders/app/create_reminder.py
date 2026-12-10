@@ -1,11 +1,12 @@
 """用例：新建提醒（提醒页手动新建、assistant 对话、records 识别）。"""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..domain.model import (
     Reminder,
     ReminderSource,
+    lunar_anchor,
     normalize_rrule,
     require_aware,
     validate_timezone,
@@ -27,6 +28,7 @@ class CreateReminderCommand:
         source: ``manual``（提醒页）、``chat``（对话）、``capture``（记录识别）。
         source_record_id: 从记录识别出来时的记录 ID。
         source_message_id: 从对话创建时的消息 ID。
+        advance: 提前提醒（如 30 天、7 天），每一次计划时间之前各提醒一次。
     """
 
     title: str
@@ -37,6 +39,7 @@ class CreateReminderCommand:
     source: ReminderSource = "manual"
     source_record_id: int | None = None
     source_message_id: int | None = None
+    advance: tuple[timedelta, ...] = ()
 
 
 class CreateReminder:
@@ -66,6 +69,7 @@ class CreateReminder:
         fire_at = require_aware(cmd.fire_at, "fireAt")
         timezone = validate_timezone(cmd.timezone or await self._preferences.timezone_name())
         rrule = normalize_rrule(cmd.rrule)
+        fire_at = lunar_anchor(fire_at, rrule, timezone, now)
         first_due = None
         if rrule is not None:
             await self._recurrence.validate(rrule, fire_at, timezone, now)
@@ -81,6 +85,7 @@ class CreateReminder:
             source_record_id=cmd.source_record_id,
             source_message_id=cmd.source_message_id,
             now=now,
+            advance=cmd.advance,
         )
         async with self._uow() as uow:
             added = await uow.reminders.add(reminder)
@@ -91,6 +96,8 @@ class CreateReminder:
                 if added.next_fire_at is None
                 else added.next_fire_at.isoformat(),
             }
+            if added.advance:
+                data["advanceMinutes"] = [int(a.total_seconds() // 60) for a in added.advance]
             if added.source_record_id is not None:
                 data["sourceRecordId"] = str(added.source_record_id)
             await uow.events.append("reminders.reminder.created", SUBJECT_TYPE, str(added.id), data)
