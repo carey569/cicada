@@ -7,7 +7,7 @@ RecordWriter、ReminderBook（共用约定第 5 节）。
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Literal, Protocol, Self
 
@@ -317,6 +317,14 @@ class Clock(Protocol):
 
     def now(self) -> datetime:
         """带时区的 UTC 时间。"""
+        ...
+
+
+class LunarCalendar(Protocol):
+    """公历日期对应的农历（问答上下文里写上今天是农历几月几日，模型自己换算常常出错）。"""
+
+    async def describe(self, day: date) -> str | None:
+        """如「十一月初二」「闰六月初一」「腊月廿九（除夕）」；超出支持的年份返回 None。"""
         ...
 
 

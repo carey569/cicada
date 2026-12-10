@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-07
+- 最后更新：2026-12-10
 - 状态：评审中
 
 对应总方案 [§3、§4.2（records 部分）、§4.3、§4.6、§6.1](2026-12-07-cicada-design.md)，遵守 [详细设计索引与共用约定](2026-12-07-detailed-design-index.md) 和 [后端架构规范](../standards/2026-12-07-backend-architecture.md)。文中路径相对 `backend/src/cicada/records/`。
@@ -699,6 +699,8 @@ class EnrichmentRequest:
 5. 提醒意图：只有用户明确要求被提醒，或明确写了自己要在某个时间做某件事时才输出，例如「明天 9 点提醒我给王老师回邮件」「下周一要交报告，记得提醒」「每天晚上 10 点吃药」。别人的事、已经过去的事、没有时间的愿望（如「有空想去爬山」）都不算。
    - fire_at：根据「当前时间」和时区换算成带时区偏移的 ISO 8601 绝对时间。只有日期没有时间的，用当天 09:00。
    - rrule：重复事项用 RFC 5545 的 RRULE，不含 DTSTART，例如 FREQ=DAILY;BYHOUR=22;BYMINUTE=0。不重复时为 null。
+   - 农历日期（农历生日、春节、中秋、祭日等）用农历规则，不要自己换算成公历：每年农历十一月初二早上 8 点是 FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2;BYHOUR=8;BYMINUTE=0，闰四月写 BYMONTH=4L，除夕是 BYMONTH=12;BYMONTHDAY=-1，每月初一、十五是 FREQ=MONTHLY;RSCALE=CHINESE;BYMONTHDAY=1,15。这时 fire_at 填今天的日期加提醒的钟点（已经过了也没关系），不要自己换算，系统会按农历算出实际日期。BYMONTHDAY 的负数从月底倒数（-1 是当月最后一天），不是「提前几天」：中秋前一天要写成 BYMONTH=8;BYMONTHDAY=14。
+   - RRULE 表达不了的重复（例如按节气、按调休后的工作日），不要换成看起来接近的公历规则：rrule 为 null，fire_at 填最近的一次，note 里写明「不能自动重复，到时需要再设」，confidence 不超过 0.6。
    - confidence：0 到 1，表示你有多确定用户想被提醒、并且时间解析正确。时间有歧义（「周末」「晚点」「过几天」）时不超过 0.6。
    - evidence：原文中对应的那句话。
 6. 只输出 JSON，不输出其它文字。
@@ -757,7 +759,7 @@ class Enrichment:
 | `title` | 去首尾空白，超过 30 字截断；为空用兜底标题 |
 | `summary` | 正文 ≤ 300 字时强制为空 |
 | `tags` | 规范化后去重，最多 5 个 |
-| `fire_at` | 必须带时区；早于「现在 + 30 秒」的丢弃 |
+| `fire_at` | 必须带时区；单次提醒早于「现在 + 30 秒」的丢弃。重复提醒（有 `rrule`）的第一次可以在过去：reminders 从现在起算下一次，农历规则的日期也由它算（2026-12-10 起） |
 | `confidence` | 截到 [0, 1] |
 
 ### 7.4 标签复用

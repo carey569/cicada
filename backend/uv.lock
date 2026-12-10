@@ -422,6 +422,14 @@ wheels = [
 ]
 
 [[package]]
+name = "borax"
+version = "4.1.3"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/04/44/69f323a20604735f0d24f25715a69b2bfbc030018cfc595b9ac7a8e39f8c/borax-4.1.3-py3-none-any.whl", hash = "sha256:bdba9abe1c3be4ba1b6a014b3b4a97a7ba254a08c7f40cd4428a13b84db02558", size = 65095, upload-time = "2025-04-01T13:33:34.732Z" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
@@ -654,6 +662,7 @@ dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
     { name = "asyncpg" },
+    { name = "borax" },
     { name = "croniter" },
     { name = "cryptography" },
     { name = "fastapi" },
@@ -701,6 +710,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
     { name = "argon2-cffi", specifier = ">=23.1" },
     { name = "asyncpg", specifier = ">=0.30" },
+    { name = "borax", specifier = ">=4.1.3" },
     { name = "croniter", specifier = ">=5.0" },
     { name = "cryptography", specifier = ">=44" },
     { name = "fastapi", specifier = ">=0.115" },

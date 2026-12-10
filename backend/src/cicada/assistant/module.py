@@ -22,6 +22,7 @@ from cicada.assistant.adapters.db.uow import AssistantUnitOfWork
 from cicada.assistant.adapters.llm.chat_model import RouterChatModel
 from cicada.assistant.adapters.llm.codec import DataclassToolCodec
 from cicada.assistant.adapters.llm.titles import RouterTitleGenerator
+from cicada.assistant.adapters.lunar import BoraxLunarCalendar
 from cicada.assistant.adapters.records import RecordsAdapter
 from cicada.assistant.adapters.reminders import RemindersAdapter
 from cicada.assistant.app.cancel_turn import CancelTurn
@@ -177,6 +178,7 @@ def make_builder(
             generate_title=generate_title,
             background=supervisor,
             turn_token_budget=cfg.turn_token_budget,
+            lunar=BoraxLunarCalendar(),
         )
         # Phase 1 以后在这里注册记忆、准则等组件（循环代码不动），然后冻结。
         components.freeze(codec)

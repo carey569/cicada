@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-09（录音改为点击录音，去掉按住说话）
+- 最后更新：2026-12-10（提醒支持农历重复）
 - 状态：评审中（v2：默认模型改为 DeepSeek，后期可自部署；agent 内核参考 DeepSeek Harness；语音转写改用火山引擎；worker 改为事件驱动；嵌入模型改为通义 text-embedding-v4（经讯飞 Venus）；接口和代码结构对齐 docs/standards 下的规范；语音转写再改为火山方舟 doubao-seed-2.0-mini，极速版保留为备选）
 - 范围：整体架构 + 六项能力设计 + 分阶段路线图；Phase 0（MVP）给到可直接开工的粒度
 - 外部事实核对日期：2026-12-07（DeepSeek API 文档、DeepSeek Harness 仓库）
@@ -118,7 +118,7 @@ flowchart LR
 | 模型 | `openai` Python SDK（作为 OpenAI 兼容协议客户端，语音转写也走它）、httpx（备选的火山引擎语音识别） | 见 §5 |
 | 检索 | pgvector（HNSW 索引）+ jieba 分词 + PostgreSQL `simple` 全文索引 | 见 §4.6 |
 | 录入 | httpx + trafilatura（网页正文）、pypdf / pypdfium2（PDF）、python-docx、Pillow、ffmpeg（音频转码切段） | — |
-| 提醒 | python-dateutil（RRULE 重复规则）、pywebpush（VAPID） | — |
+| 提醒 | python-dateutil（RRULE 重复规则）、borax（农历重复）、pywebpush（VAPID） | — |
 | 鉴权 | argon2 密码哈希 + JWT（HttpOnly Cookie） | 单用户 |
 | 前端 | React + TypeScript + Vite、vite-plugin-pwa（injectManifest 模式，自定义 SW 处理推送）、TanStack Query、Tailwind CSS | 包管理用 pnpm |
 | 部署 | Docker Compose、Caddy 2 | — |
@@ -283,7 +283,7 @@ SSE 事件：`text`（文字增量）、`thinking`（思考中，无内容）、
 | `get_record(id, offset?)` | 只读 | 读取单条记录全文（长文分页返回） |
 | `list_reminders(status?, from?, to?)` | 只读 | — |
 | `save_record(text, tags?)` | 写 | 在对话里说「记一下……」时直接存成记录 |
-| `create_reminder(title, fire_at, rrule?, note?)` | 写 | `fire_at` 必须是带时区的 ISO 8601；`rrule` 是 RFC 5545 重复规则 |
+| `create_reminder(title, fire_at, rrule?, note?)` | 写 | `fire_at` 必须是带时区的 ISO 8601；`rrule` 是 RFC 5545 重复规则，农历用 RFC 7529 的 `RSCALE=CHINESE` |
 | `update_reminder(id, ...)`、`cancel_reminder(id)` | 写 | — |
 
 工具参数用 JSON Schema 描述（`additionalProperties: false`），执行前一律再用 Pydantic 校验，校验失败把错误作为工具结果返回给模型让它改正。检索由 agent 自己决定调用（agentic RAG），而不是每轮固定塞检索结果：闲聊和设提醒不需要检索，需要时 agent 可以换关键词多搜几次。

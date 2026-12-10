@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-07
+- 最后更新：2026-12-10
 - 状态：评审中
 
 ## 1. 范围
@@ -201,6 +201,7 @@ tool_choice "auto"；收尾请求为 "none"
 <context>
 当前时间：2026-12-07 21:05 星期一
 时区：Asia/Shanghai（UTC+08:00）
+今天农历：十月廿九
 </context>
 
 明天早上提醒我给妈妈打电话
@@ -455,7 +456,7 @@ class ContextProvider(Protocol):
 
 - 片段按 `order` 拼接，之间空一行。片段的输出只能依赖「每天最多变一次」的数据，不能含时间戳、随机数、计数器。违反这一条会让每轮都缓存未命中。
 - 预留顺序：`base` 0、`profile` 100（Phase 1）、`guidelines` 200（Phase 1）、`skills` 300（Phase 4）。
-- 上下文提供者的输出拼成 `<context>` 块（§3.2）。Phase 0 只有 `clock`：输出当前时间（精确到分钟，带星期）和时区，时区取 `settings` 的 `user.timezone`。
+- 上下文提供者的输出拼成 `<context>` 块（§3.2）。Phase 0 只有 `clock`：输出当前时间（精确到分钟，带星期）和时区，时区取 `settings` 的 `user.timezone`。2026-12-10 起再加一行「今天农历：十一月初二」（腊月最后一天注明「除夕」），由 `LunarCalendar` 端口提供（适配器 `adapters/lunar.py` 用 borax）：模型自己换算农历常常出错，有了今天的农历日期，它能说清楚「今天就是十一月初二，所以下一次在明年」这类情况。
 
 ### 4.5 组件注册
 
@@ -625,7 +626,7 @@ class ToolSpec:
   "properties": {
     "title": {"type": "string", "minLength": 1, "maxLength": 100, "description": "提醒内容，简短"},
     "fire_at": {"type": "string", "format": "date-time", "description": "第一次提醒的时间，带时区偏移，如 2026-12-08T09:00:00+08:00"},
-    "rrule": {"type": "string", "maxLength": 200, "description": "重复规则（RFC 5545，不带 RRULE: 前缀），如 FREQ=WEEKLY;BYDAY=MO；不重复就不填"},
+    "rrule": {"type": "string", "maxLength": 200, "description": "重复规则（RFC 5545，不带 RRULE: 前缀），如 FREQ=WEEKLY;BYDAY=MO；农历加 RSCALE=CHINESE，如 FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2；不重复就不填"},
     "note": {"type": "string", "maxLength": 500, "description": "补充说明"}
   },
   "required": ["title", "fire_at"],
@@ -720,7 +721,10 @@ class ToolSpec:
 ## 提醒
 - 只有用户明确要求提醒时才创建。创建或修改成功后，用一句话复述：提醒什么、具体日期和钟点（带星期）、是否重复，方便用户发现理解错误。
 - 重复提醒用 rrule 表示，例如每周一：FREQ=WEEKLY;BYDAY=MO；每天：FREQ=DAILY。钟点由 fire_at 决定。
+- 农历日期（农历生日、春节、中秋、祭日等）用农历规则，不要自己换算成公历：每年农历十一月初二是 FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2，闰四月写 BYMONTH=4L，除夕是 BYMONTH=12;BYMONTHDAY=-1，每月初一、十五是 FREQ=MONTHLY;RSCALE=CHINESE;BYMONTHDAY=1,15。这时 fire_at 填今天的日期加提醒的钟点即可（已经过了也没关系），不要自己换算，系统会按农历算出下一次的公历日期；复述时以工具返回的 nextFireAt 为准。BYMONTHDAY 的负数从月底倒数（-1 是当月最后一天），不是「提前几天」：中秋前一天要写成 BYMONTH=8;BYMONTHDAY=14。
+- rrule 表达不了的重复（例如按节气、按调休后的工作日），不要换成看起来接近的公历规则；先设最近一次的单次提醒，并告诉用户以后需要再设。
 - 修改或取消提醒时，如果不能确定是哪一条，先用 list_reminders 查出来，再问用户。
+- 提醒不是记录：提到提醒时不要写 [#id] 引用，引用只用于记录。
 
 ## 保存记录
 - 用户说「记一下」「帮我记住」「存起来」时，用 save_record 保存。保留他给出的事实和数字，不要改写或补充。保存后告诉他已经存好。

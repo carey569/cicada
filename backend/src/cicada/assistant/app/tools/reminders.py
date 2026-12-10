@@ -49,7 +49,11 @@ class CreateReminderArgs:
     fire_at: Annotated[datetime, Doc("第一次提醒的时间，带时区偏移，如 2026-12-08T09:00:00+08:00")]
     rrule: Annotated[
         str | None,
-        Doc("重复规则（RFC 5545，不带 RRULE: 前缀），如 FREQ=WEEKLY;BYDAY=MO；不重复就不填"),
+        Doc(
+            "重复规则（RFC 5545，不带 RRULE: 前缀），如 FREQ=WEEKLY;BYDAY=MO；"
+            "农历加 RSCALE=CHINESE，如 FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2；"
+            "不重复就不填"
+        ),
         Length(max=200),
     ] = None
     note: Annotated[str | None, Doc("补充说明"), Length(max=500)] = None

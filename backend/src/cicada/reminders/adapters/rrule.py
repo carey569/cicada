@@ -1,4 +1,5 @@
-"""``RecurrenceCalculator`` 的 dateutil 实现（详细设计 §2.6）。
+"""``RecurrenceCalculator`` 的实现（详细设计 §2.6）：公历规则用 dateutil 展开，
+带 ``RSCALE=CHINESE`` 的农历规则交给 ``lunar.py``。
 
 - **按墙上时间展开**：``anchor_at`` 转成提醒时区的本地时间作为 DTSTART，展开出的每个时间保持本地
   时区（``ZoneInfo``），再转回 UTC。「每天 9 点」在夏令时切换前后都是当地 9 点。
@@ -12,7 +13,7 @@
 
 import asyncio
 import warnings
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from dateutil.rrule import rrule, rrulestr
@@ -25,11 +26,13 @@ from cicada.reminders.domain.model import (
     validate_timezone,
 )
 
+from . import lunar
+from .rule_parts import split_rule, until_utc
+
 MIN_INTERVAL = timedelta(minutes=1)
 HORIZON = timedelta(days=5 * 366)
 CHECK_COUNT = 10
 VALIDATE_TIMEOUT_SECONDS = 1.0
-MAX_INTERVAL_OR_COUNT = 100_000
 
 _ALLOWED_KEYS = frozenset(
     {
@@ -54,49 +57,20 @@ _FREQS = frozenset({"MINUTELY", "HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"
 
 def _parts(rule: str) -> list[tuple[str, str]]:
     """拆成 ``(键, 值)``；结构不对时抛 ``InvalidRecurrenceError``。"""
-    if any(ch in rule for ch in "\r\n") or ":" in rule:
-        raise InvalidRecurrenceError("只接受一条 RRULE（不含 DTSTART、EXDATE、RDATE）")
-    parts: list[tuple[str, str]] = []
-    for chunk in rule.strip().upper().split(";"):
-        if not chunk:
-            continue
-        key, sep, value = chunk.partition("=")
-        key, value = key.strip(), value.strip()
-        if not sep or not key or not value:
-            raise InvalidRecurrenceError(f"无法解析重复规则的这一段: {chunk}")
-        if key not in _ALLOWED_KEYS:
-            raise InvalidRecurrenceError(f"不支持的重复规则字段: {key}")
-        parts.append((key, value))
-    keys = [k for k, _ in parts]
-    if len(keys) != len(set(keys)):
-        raise InvalidRecurrenceError("重复规则里有重复的字段")
-    freq = dict(parts).get("FREQ")
-    if freq is None:
-        raise InvalidRecurrenceError("重复规则必须有 FREQ")
+    parts = split_rule(rule, _ALLOWED_KEYS, "不支持的重复规则字段")
+    freq = parts["FREQ"]
     if freq == "SECONDLY":
         raise InvalidRecurrenceError("不支持按秒重复，间隔不能小于 1 分钟")
     if freq not in _FREQS:
         raise InvalidRecurrenceError(f"不支持的重复频率: {freq}")
-    for key, label in (("INTERVAL", "间隔"), ("COUNT", "次数")):
-        raw = dict(parts).get(key)
-        if raw is not None and not (raw.isdigit() and 1 <= int(raw) <= MAX_INTERVAL_OR_COUNT):
-            raise InvalidRecurrenceError(f"{label}（{key}）必须是 1–{MAX_INTERVAL_OR_COUNT} 的整数")
-    return parts
+    return list(parts.items())
 
 
 def _normalize_until(value: str, tz: ZoneInfo) -> str:
-    """把 UNTIL 换成 UTC 的 ``YYYYMMDDTHHMMSSZ``。"""
+    """把 UNTIL 换成 UTC 的 ``YYYYMMDDTHHMMSSZ``（已经带 ``Z`` 的原样交给 dateutil）。"""
     if value.endswith("Z"):
         return value
-    try:
-        if "T" in value:
-            local = datetime.strptime(value, "%Y%m%dT%H%M%S").replace(tzinfo=tz)
-        else:
-            day = datetime.strptime(value, "%Y%m%d")
-            local = datetime.combine(day.date(), time(23, 59, 59), tzinfo=tz)
-    except ValueError as err:
-        raise InvalidRecurrenceError(f"UNTIL 的格式不对: {value}") from err
-    return local.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return until_utc(value, tz).strftime("%Y%m%dT%H%M%SZ")
 
 
 def _build(rule: str, anchor_at: datetime, timezone: str) -> rrule:
@@ -156,13 +130,16 @@ def _check_occurs(parsed: rrule, anchor: datetime, start: datetime) -> None:
 
 
 class DateutilRecurrenceCalculator:
-    """用 dateutil 展开 RRULE。"""
+    """用 dateutil 展开公历 RRULE；农历规则（``RSCALE=CHINESE``）转给 ``lunar`` 模块。"""
 
     def __init__(self, validate_timeout_seconds: float = VALIDATE_TIMEOUT_SECONDS) -> None:
         self._timeout = validate_timeout_seconds
 
     async def validate(self, rule: str, anchor_at: datetime, timezone: str, now: datetime) -> None:
         """不合法时抛 ``InvalidRecurrenceError``。"""
+        if lunar.rscale_of(rule) is not None:
+            lunar.validate(rule, anchor_at, timezone, now)
+            return
         parsed = _build(rule, anchor_at, timezone)
         start = max(_utc(anchor_at), _utc(now))
         try:
@@ -175,6 +152,8 @@ class DateutilRecurrenceCalculator:
         self, rule: str, anchor_at: datetime, timezone: str, not_before: datetime
     ) -> datetime | None:
         """第一个不早于 ``not_before`` 的计划时间（UTC）。"""
+        if lunar.rscale_of(rule) is not None:
+            return lunar.first_due(rule, anchor_at, timezone, not_before)
         parsed = _build(rule, anchor_at, timezone)
         for occurrence in parsed.xafter(_utc(not_before), inc=True):
             return _utc(occurrence)
@@ -187,6 +166,8 @@ class DateutilRecurrenceCalculator:
 
         区间里的次数超过 10 000 时，从 ``now - 24h`` 处重新取最后一次，``skipped`` 记为 10 000（近似）。
         """
+        if lunar.rscale_of(rule) is not None:
+            return lunar.window(rule, anchor_at, timezone, due_at, now)
         parsed = _build(rule, anchor_at, timezone)
         now = _utc(now)
         latest: datetime | None = None

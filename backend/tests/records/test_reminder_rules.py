@@ -101,3 +101,16 @@ def test_thresholds_are_configurable() -> None:
     )
     assert [i.title for i in plan.to_create] == ["a"]
     assert [s.title for s in plan.suggestions] == ["b", "c"]
+
+
+def test_recurring_intent_may_start_in_the_past() -> None:
+    lunar = ReminderIntent(
+        "外婆生日",
+        NOW - timedelta(hours=2),
+        "FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2",
+        "",
+        0.95,
+        "",
+    )
+    plan = plan_reminders(RecordKind.TEXT, [lunar], now=NOW, policy=POLICY)
+    assert [i.title for i in plan.to_create] == ["外婆生日"]

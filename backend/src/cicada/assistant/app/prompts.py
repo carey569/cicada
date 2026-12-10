@@ -3,7 +3,10 @@
 改 ``base`` 片段会让所有会话下一轮缓存未命中一次，属于正常发布；不在运行期动态修改。
 """
 
+from zoneinfo import ZoneInfo
+
 from .kernel.prompt import PromptInput
+from .ports import LunarCalendar
 from .timefmt import local_minute, utc_offset
 
 BASE_PROMPT = """你是 Cicada，用户的私人助理，也是他的「第二大脑」。你能通过工具查阅他记下的全部内容（文字、语音转写、收藏的网页、图片识别结果、文件），也能帮他保存记录、管理提醒。
@@ -24,7 +27,10 @@ BASE_PROMPT = """你是 Cicada，用户的私人助理，也是他的「第二�
 - 只有用户明确要求提醒时才创建。创建或修改成功后，用一句话复述：提醒什么、具体日期和钟点（带星期）、是否重复，方便用户发现理解错误。
 - 记录里已经创建的提醒（search_records、get_record 结果中的 remindersCreated）不要再问用户要不要设，也不要重复创建；提到时直接说明已经设好，以及提醒时间和状态（已完成、已取消的如实说明）。
 - 重复提醒用 rrule 表示，例如每周一：FREQ=WEEKLY;BYDAY=MO；每天：FREQ=DAILY。钟点由 fire_at 决定。
+- 农历日期（农历生日、春节、中秋、祭日等）用农历规则，不要自己换算成公历：每年农历十一月初二是 FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2，闰四月写 BYMONTH=4L，除夕是 BYMONTH=12;BYMONTHDAY=-1，每月初一、十五是 FREQ=MONTHLY;RSCALE=CHINESE;BYMONTHDAY=1,15。这时 fire_at 填今天的日期加提醒的钟点即可（已经过了也没关系），不要自己换算，系统会按农历算出下一次的公历日期；复述时以工具返回的 nextFireAt 为准。BYMONTHDAY 的负数从月底倒数（-1 是当月最后一天），不是「提前几天」：中秋前一天要写成 BYMONTH=8;BYMONTHDAY=14。
+- rrule 表达不了的重复（例如按节气、按调休后的工作日），不要换成看起来接近的公历规则；先设最近一次的单次提醒，并告诉用户以后需要再设。
 - 修改或取消提醒时，如果不能确定是哪一条，先用 list_reminders 查出来，再问用户。
+- 提醒不是记录：提到提醒时不要写 [#id] 引用，引用只用于记录。
 
 ## 保存记录
 - 用户说「记一下」「帮我记住」「存起来」时，用 save_record 保存。保留他给出的事实和数字，不要改写或补充。保存后告诉他已经存好。
@@ -50,14 +56,23 @@ class BaseFragment:
 
 
 class ClockProvider:
-    """上下文提供者 ``clock``：当前时间（精确到分钟，带星期）和用户时区。"""
+    """上下文提供者 ``clock``：当前时间（精确到分钟，带星期）、用户时区，以及今天的农历日期。"""
 
     key = "clock"
     order = 0
 
+    def __init__(self, lunar: LunarCalendar | None = None) -> None:
+        self._lunar = lunar
+
     async def lines(self, prompt: PromptInput) -> list[str]:
-        """两行：当前时间、时区。"""
-        return [
+        """当前时间、时区；能换算时再加一行今天的农历。"""
+        lines = [
             f"当前时间：{local_minute(prompt.now, prompt.timezone)}",
             f"时区：{prompt.timezone}（{utc_offset(prompt.now, prompt.timezone)}）",
         ]
+        if self._lunar is not None:
+            today = prompt.now.astimezone(ZoneInfo(prompt.timezone)).date()
+            lunar = await self._lunar.describe(today)
+            if lunar is not None:
+                lines.append(f"今天农历：{lunar}")
+        return lines

@@ -116,7 +116,11 @@ CONTRACT: dict[str, dict[str, object]] = {
             "rrule": {
                 "type": "string",
                 "maxLength": 200,
-                "description": "重复规则（RFC 5545，不带 RRULE: 前缀），如 FREQ=WEEKLY;BYDAY=MO；不重复就不填",
+                "description": (
+                    "重复规则（RFC 5545，不带 RRULE: 前缀），如 FREQ=WEEKLY;BYDAY=MO；"
+                    "农历加 RSCALE=CHINESE，如 FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2；"
+                    "不重复就不填"
+                ),
             },
             "note": {"type": "string", "maxLength": 500, "description": "补充说明"},
         },

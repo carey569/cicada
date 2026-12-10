@@ -14,6 +14,7 @@ from .ports import (
     BackgroundTasks,
     Clock,
     EventLog,
+    LunarCalendar,
     RecordSearch,
     RecordWriter,
     ReminderBook,
@@ -51,6 +52,7 @@ def register_core(
     generate_title: GenerateTitle,
     background: BackgroundTasks,
     turn_token_budget: int,
+    lunar: LunarCalendar | None = None,
 ) -> None:
     """注册 Phase 0 的全部核心组件。"""
     components.register_tool(search_records_tool(record_search))
@@ -68,4 +70,4 @@ def register_core(
     components.register_hook(TitleHook(generate_title, background))
 
     components.register_fragment(BaseFragment())
-    components.register_context(ClockProvider())
+    components.register_context(ClockProvider(lunar))

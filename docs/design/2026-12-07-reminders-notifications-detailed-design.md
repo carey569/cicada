@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-07
+- 最后更新：2026-12-10
 - 状态：评审中
 
 ## 1. 范围
@@ -32,7 +32,9 @@ src/cicada/reminders/
   app/cancel_reminder.py  list_reminders.py   fire_due_reminders.py  next_due_time.py
   adapters/api/            # router.py、schemas.py、errors.py
   adapters/db/             # models.py、repository.py
-  adapters/rrule.py        # dateutil 实现 RecurrenceCalculator
+  adapters/rrule.py        # RecurrenceCalculator：公历规则用 dateutil，农历规则转给 lunar.py
+  adapters/lunar.py        # 农历规则（RSCALE=CHINESE）的解析与展开，换算用 borax
+  adapters/rule_parts.py   # 两种规则共用的拆解与校验
   adapters/notifications.py  # 实现 Notifier，调用 notifications 的 SendNotification
 src/cicada/notifications/
   domain/model.py          # PushSubscription、DeliveryReport
@@ -57,7 +59,7 @@ src/cicada/notifications/
 | `status` | `ReminderStatus` | 见 2.2 |
 | `timezone` | str | IANA 时区名，创建时取用户时区（`user.timezone`，默认 `Asia/Shanghai`）。重复规则按这个时区的「墙上时间」展开 |
 | `anchor_at` | datetime（UTC） | 单次提醒：计划时间。重复提醒：RRULE 的 DTSTART（第一次的计划时间，可以在过去） |
-| `rrule` | str \| None | RFC 5545 的 RRULE 部分，不带 `RRULE:` 前缀，例如 `FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0`。为空表示单次提醒 |
+| `rrule` | str \| None | RFC 5545 的 RRULE 部分，不带 `RRULE:` 前缀，例如 `FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0`；农历用 RFC 7529 的 `RSCALE=CHINESE`，见 §2.6。为空表示单次提醒 |
 | `due_at` | datetime \| None | 当前这一次的计划时间。单次提醒等于 `anchor_at`；重复提醒是「下一次还没触发的」那次；重复系列结束后为空 |
 | `snooze_until` | datetime \| None | 推迟到的时间；为空表示没有推迟 |
 | `snoozed_occurrence_at` | datetime \| None | 被推迟的是哪一次（重复提醒用来区分推迟的旧一次和即将到来的新一次） |
@@ -249,6 +251,22 @@ class RecurrenceCalculator(Protocol):
   5. 取接下来最多 10 次，相邻两次间隔都不小于 1 分钟。
 - **`window` 的开销**：停机很久的分钟级规则可能在区间里展开出大量次数。只需要最后一次和总数，用 `rrule.between(due_at, now, inc=True)` 遍历计数时设上限 10 000 次，超过就从 `now - MISSED_AFTER` 处重新开始取最后一次，`skipped` 记为「≥ 10000」的近似值（写触发记录时存 10000）。
 - dateutil 的调用是纯计算，开销很小，直接在事件循环里执行，不需要放线程。
+
+**农历规则**（2026-12-10 增加，`adapters/lunar.py`）。规则里带 `RSCALE=CHINESE` 时不走 dateutil，按 RFC 7529 的写法自己展开，农历换算用 borax（MIT 协议，查表，覆盖农历 1900–2100 年；和另一个库 lunar-python 对比过 1901–2088 年的每个农历月，结果一致）。为什么要有：录入「外婆生日是农历十一月初二，每年提醒我」时，模型只能把它换成某个公历日期按年重复，明年就错了。
+
+| 写法 | 含义 |
+|---|---|
+| `FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=11;BYMONTHDAY=2` | 每年农历十一月初二 |
+| `BYMONTH=4L` | 闰四月；不带 `L` 的只匹配当年的正常月份 |
+| `BYMONTH=12;BYMONTHDAY=-1` | 除夕（腊月最后一天）；`BYMONTHDAY` 可以是 1–30 或 -1 到 -29 |
+| `FREQ=MONTHLY;RSCALE=CHINESE;BYMONTHDAY=1,15` | 每月初一、十五，闰月也算一个月 |
+| `SKIP=BACKWARD` / `FORWARD` / `OMIT` | 当年（当月）没有那一天时：提前到当月最后一天、同一个月的正常月份 / 顺延到下个月初一、下一个月 / 这次跳过 |
+
+- 只支持 `FREQ=YEARLY`（必须写 `BYMONTH` 和 `BYMONTHDAY`）和 `FREQ=MONTHLY`（必须写 `BYMONTHDAY`，不能写 `BYMONTH`）；另外可以用 `INTERVAL`、`COUNT`、`UNTIL`、`BYHOUR`、`BYMINUTE`（各一个值）、`SKIP`，其它字段报 `InvalidRecurrenceError`。
+- **`SKIP` 缺省按 `BACKWARD`**（RFC 7529 的缺省是 `OMIT`）：三十遇到小月就提前到二十九，闰月生日在没有闰月的年份按正常月份提醒。提醒宁可提前一天，也别漏掉。
+- **`anchor_at` 只决定钟点和最早从什么时候开始**：日期由规则算出，早于 `anchor_at` 的不算。模型不必自己把农历换算成公历（它常常算错），填今天（或明天）的那个钟点即可；回复用户时以返回的 `nextFireAt` 为准。
+- 农历日期按提醒时区的本地日期计算。校验同样要求 5 年内至少有一次；展开到农历 2100 年为止。
+- 中文描述（`domain/recurrence_label.py`）：「每年农历十一月初二 08:00」「每月农历初一、十五 06:00」「每年除夕 20:00」。
 
 ### 2.7 推迟选项
 
