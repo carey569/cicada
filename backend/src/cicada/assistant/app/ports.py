@@ -327,6 +327,46 @@ class Clock(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class WebPage:
+    """一条联网搜索结果。
+
+    Attributes:
+        title: 网页标题。
+        url: 网页地址。
+        site: 网站名（没有时为域名）。
+        content: 摘要（没有摘要时为片段）。
+        published_at: 发布时间；未知为 None。
+    """
+
+    title: str
+    url: str
+    site: str
+    content: str
+    published_at: datetime | None
+
+
+class WebSearchFailed(Exception):  # noqa: N818  端口契约里的名字（与 RecordNotFound 一致）
+    """联网搜索失败（服务不可用、密钥无效、余额不足、太频繁）；消息可以直接告诉用户。"""
+
+
+class WebSearch(Protocol):
+    """联网搜索公开网页。"""
+
+    async def search(self, query: str, *, freshness: str, count: int) -> list[WebPage]:
+        """搜索。
+
+        Args:
+            query: 搜索词。
+            freshness: 时间范围：``noLimit``、``oneDay``、``oneWeek``、``oneMonth``、``oneYear``。
+            count: 最多几条。
+
+        Raises:
+            WebSearchFailed: 搜索失败。
+        """
+        ...
+
+
 class LunarCalendar(Protocol):
     """公历日期对应的农历（问答上下文里写上今天是农历几月几日，模型自己换算常常出错）。"""
 

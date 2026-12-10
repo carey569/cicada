@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-10（提醒支持农历重复、提前提醒）
+- 最后更新：2026-12-10（提醒支持农历重复、提前提醒；问答可联网搜索）
 - 状态：评审中（v2：默认模型改为 DeepSeek，后期可自部署；agent 内核参考 DeepSeek Harness；语音转写改用火山引擎；worker 改为事件驱动；嵌入模型改为通义 text-embedding-v4（经讯飞 Venus）；接口和代码结构对齐 docs/standards 下的规范；语音转写再改为火山方舟 doubao-seed-2.0-mini，极速版保留为备选）
 - 范围：整体架构 + 六项能力设计 + 分阶段路线图；Phase 0（MVP）给到可直接开工的粒度
 - 外部事实核对日期：2026-12-07（DeepSeek API 文档、DeepSeek Harness 仓库）
@@ -285,6 +285,7 @@ SSE 事件：`text`（文字增量）、`thinking`（思考中，无内容）、
 | `save_record(text, tags?)` | 写 | 在对话里说「记一下……」时直接存成记录 |
 | `create_reminder(title, fire_at, rrule?, note?)` | 写 | `fire_at` 必须是带时区的 ISO 8601；`rrule` 是 RFC 5545 重复规则，农历用 RFC 7529 的 `RSCALE=CHINESE` |
 | `update_reminder(id, ...)`、`cancel_reminder(id)` | 写 | — |
+| `web_search(query, freshness?)`（2026-12-10 增加，可选） | 外发 | 联网搜索公开信息（博查）；会话里同时出现外部内容和用户记录时拒绝，见问答 agent 详细设计 §5.4 |
 
 工具参数用 JSON Schema 描述（`additionalProperties: false`），执行前一律再用 Pydantic 校验，校验失败把错误作为工具结果返回给模型让它改正。检索由 agent 自己决定调用（agentic RAG），而不是每轮固定塞检索结果：闲聊和设提醒不需要检索，需要时 agent 可以换关键词多搜几次。
 

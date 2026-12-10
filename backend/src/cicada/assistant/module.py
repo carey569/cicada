@@ -3,6 +3,7 @@
 - 路由：``/conversations``（见 ``adapters/api/router.py``）。
 - 导出（``ctx.exports`` 里模块名 ``assistant``）：``data_export.dump``——
   ``async () -> list[tuple[str, bytes]]``，把全部会话导出成 Markdown + JSON。
+- 联网搜索：配置了 ``CICADA_AGENT_WEB_SEARCH_API_KEY``（博查）时注册 ``web_search``，不配置就没有。
 - 依赖（调用时才按名字查找，对构建顺序没有硬性要求）：``records`` 的 ``agent.search``、``agent.read``、
   ``agent.capture_text``；``reminders`` 的 ``create_reminder``、``update_reminder``、``cancel_reminder``、
   ``list_reminders``；模型网关 ``ctx.llm``（``agent`` 角色对话、``fast`` 角色生成标题）。
@@ -14,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from cicada.assistant.adapters.api.errors import ERROR_CODES
@@ -25,6 +27,7 @@ from cicada.assistant.adapters.llm.titles import RouterTitleGenerator
 from cicada.assistant.adapters.lunar import BoraxLunarCalendar
 from cicada.assistant.adapters.records import RecordsAdapter
 from cicada.assistant.adapters.reminders import RemindersAdapter
+from cicada.assistant.adapters.web_search import DEFAULT_URL, BochaWebSearch
 from cicada.assistant.app.cancel_turn import CancelTurn
 from cicada.assistant.app.conversations import (
     CreateConversation,
@@ -32,7 +35,7 @@ from cicada.assistant.app.conversations import (
     ListConversations,
     ListTurns,
 )
-from cicada.assistant.app.core import register_core
+from cicada.assistant.app.core import register_core, register_web_search
 from cicada.assistant.app.export_conversations import ExportConversations
 from cicada.assistant.app.generate_title import GenerateTitle
 from cicada.assistant.app.kernel.components import AgentComponents
@@ -47,6 +50,7 @@ from cicada.assistant.app.ports import (
     ReminderBook,
     TitleGenerator,
     UnitOfWork,
+    WebSearch,
 )
 from cicada.assistant.app.run_turn import RunTurn
 from cicada.assistant.app.session_log import SessionLog
@@ -82,6 +86,17 @@ class AssistantSettings(BaseSettings):
     shutdown_grace_s: float = 30.0
     ping_interval_s: float = 15.0
     """SSE 连接空闲时多久发一次 ``: ping``。"""
+    web_search_api_key: SecretStr | None = None
+    """博查 Web Search 的 API Key；不填（或填空）就不开联网搜索。"""
+    web_search_url: str = DEFAULT_URL
+    web_search_max_per_turn: int = 5
+    """一轮最多联网搜索几次。"""
+
+    def web_search_key(self) -> str | None:
+        """去掉空白后的 API Key；没配置时为 None。"""
+        if self.web_search_api_key is None:
+            return None
+        return self.web_search_api_key.get_secret_value().strip() or None
 
 
 @dataclass(frozen=True)
@@ -121,6 +136,7 @@ def make_builder(
     record_search: RecordSearch | None = None,
     record_writer: RecordWriter | None = None,
     reminder_book: ReminderBook | None = None,
+    web_search: WebSearch | None = None,
     on_build: Callable[[AssistantParts], None] | None = None,
 ) -> ModuleBuilder:
     """返回 ``build`` 函数；测试可以替换时钟、模型、跨领域端口，并通过 ``on_build`` 拿到内部对象。"""
@@ -180,6 +196,14 @@ def make_builder(
             turn_token_budget=cfg.turn_token_budget,
             lunar=BoraxLunarCalendar(),
         )
+        searcher_web = web_search
+        key = cfg.web_search_key()
+        if searcher_web is None and key is not None:
+            searcher_web = BochaWebSearch(key, url=cfg.web_search_url)
+        if searcher_web is not None:
+            register_web_search(
+                components, search=searcher_web, max_per_turn=cfg.web_search_max_per_turn
+            )
         # Phase 1 以后在这里注册记忆、准则等组件（循环代码不动），然后冻结。
         components.freeze(codec)
 

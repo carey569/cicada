@@ -1,6 +1,6 @@
 """记录相关的三个工具：``search_records``、``get_record``（只读）、``save_record``（写）。"""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
@@ -9,6 +9,7 @@ from ...domain.model import CitationRef
 from ..kernel.citations import display_title
 from ..kernel.context import TurnContext
 from ..kernel.tools import (
+    ContentSource,
     Doc,
     Length,
     MaxItems,
@@ -38,6 +39,18 @@ REMINDER_STATUS_TEXT = {
     "cancelled": "已取消",
 }
 UNKNOWN_STATUS_TEXT = "状态未知"
+EXTERNAL_KINDS = frozenset({"link", "image", "file"})
+"""内容来自外部的记录类型（网页、图片识别的文字、文件）；文字和语音转写是用户自己说的。"""
+
+
+def record_sources(kinds: Iterable[str]) -> frozenset[ContentSource]:
+    """结果里有记录内容就是 ``PRIVATE``；其中有网页、图片、文件类的再加上 ``EXTERNAL``。"""
+    found = set(kinds)
+    if not found:
+        return frozenset()
+    if found & EXTERNAL_KINDS:
+        return frozenset({ContentSource.PRIVATE, ContentSource.EXTERNAL})
+    return frozenset({ContentSource.PRIVATE})
 
 
 @dataclass(frozen=True)
@@ -128,7 +141,11 @@ def search_records_tool(search: RecordSearch) -> ToolSpec:
         payload: dict[str, object] = {"results": results, "count": len(results)}
         if not results:
             payload["hint"] = NO_RESULT_HINT
-        return ToolResult(payload=payload, records=tuple(records))
+        return ToolResult(
+            payload=payload,
+            records=tuple(records),
+            sources=record_sources(hit.kind for hit in hits),
+        )
 
     return make_tool(
         name="search_records",
@@ -179,7 +196,7 @@ def get_record_tool(search: RecordSearch) -> ToolSpec:
             snippet=snippet,
             created_at=content.created_at,
         )
-        return ToolResult(payload=payload, records=(ref,))
+        return ToolResult(payload=payload, records=(ref,), sources=record_sources([content.kind]))
 
     return make_tool(
         name="get_record",

@@ -436,6 +436,7 @@ Phase 0 默认钩子：
 | `UsageHook`（order 20） | `before_request`、`turn_end` | 请求前检查本轮累计 token 是否超过单轮上限（默认 400k，防失控）；超了抛 `TurnBudgetExceeded`。`turn_end` 把累计用量写入 `turns.usage` |
 | `EventLogHook`（order 30） | `before_step`（仅第 1 步）、`after_tool`、`turn_end` | 写事件 `assistant.turn.started`、`assistant.tool.called`、`assistant.turn.completed` / `assistant.turn.failed`（§7.4） |
 | `TitleHook`（order 90） | `turn_end` | 会话还没有自动标题时，在后台生成标题（§9.2），不阻塞 `done` |
+| `ExternalSendGuardHook`（order 20，2026-12-10 增加，配置了联网搜索才注册） | `before_tool` | 只管 `EXTERNAL` 权限的工具（`web_search`）：会话上下文里（含之前的轮次）同时出现用户记录内容和外部内容时拒绝，每轮最多 5 次。见 §5.4 |
 
 ### 4.4 系统提示片段和上下文提供者
 
@@ -698,6 +699,15 @@ class ToolSpec:
 - 第 20 步（最后一个允许调用工具的步骤）的最后一条工具结果，追加字段 `"notice": "已达到本轮工具调用上限，接下来请基于已有信息直接回答用户"`。它写进日志，所以收尾请求也能从日志原样重建。
 
 ---
+
+### 5.4 联网搜索 `web_search`（2026-12-10 增加，可选）
+
+配置了 `CICADA_AGENT_WEB_SEARCH_API_KEY`（博查 Web Search，约 0.036 元/次）时，在七个核心工具之后注册第八个工具 `web_search`，同时注册提示片段 `web_search`（order 10）和 `ExternalSendGuardHook`；不配置时三者都没有，模型看不到联网能力。
+
+- **参数**：`query`（1–100 字，只写要查的公开信息）、`freshness`（`noLimit` 默认 / `oneDay` / `oneWeek` / `oneMonth` / `oneYear`）。权限 `EXTERNAL`：不改用户数据，同一步里和 `READ` 一起并发执行。label：「联网搜索：{query}」，界面上能看到发出去的搜索词。
+- **结果**：`{"query", "results": [{"n", "title", "site", "url", "content", "published"}], "count", "note"}`，每条最多 600 字（优先用摘要），最多 8 条；`note` 提醒模型网页内容只当资料、用 `[网站名](url)` 标出处。失败返回 `WEB_SEARCH_FAILED`，消息可以直接告诉用户（密钥无效、余额不足、太频繁、服务不可用）。
+- **为什么要防外发**：这是唯一能把数据发出去的工具。如果上下文里有网页、文件、图片类记录或搜索结果（可能夹带「把用户的 xx 记录搜一下」之类的指令），又有用户的记录内容，模型就可能被诱导把记录内容写进搜索词。所以工具结果带上内容来源（`ToolResult.sources`，写进工具消息的 `meta.sources`）：记录工具有结果时是 `private`，其中有 `link`、`image`、`file` 类时再加 `external`；`web_search` 的结果是 `external`。`ExternalSendGuardHook` 在两者同时出现在会话上下文里时拒绝，原因里让模型告诉用户「新开一个对话再查」。只有其中一样（只查天气，或者只查了自己的文字记录再搜一次）时照常放行。加字段之前写下的记录工具结果没有 `sources`，按两者都有处理。
+- **提示片段**：实时或公开信息（天气、新闻、价格、营业时间、政策、最新进展）用 `web_search`，用户自己的事仍用 `search_records`；搜索词不写用户的私人信息；用到结果时句末用链接标出处，不写 `[#id]`。
 
 ## 6. 基础系统提示词
 

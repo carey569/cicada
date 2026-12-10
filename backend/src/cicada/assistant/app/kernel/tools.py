@@ -97,6 +97,15 @@ class ToolDomainError(Exception):
         self.message = message
 
 
+class ContentSource(StrEnum):
+    """工具结果里带进上下文的内容来自哪里（决定还能不能联网发送，见 ``ExternalSendGuardHook``）。"""
+
+    PRIVATE = "private"
+    """用户的记录内容。"""
+    EXTERNAL = "external"
+    """外部来源的内容：网页、文件、图片识别出的文字，联网搜索结果；可能夹带诱导模型的「指令」。"""
+
+
 @dataclass(frozen=True)
 class ToolResult:
     """工具执行结果。
@@ -107,6 +116,7 @@ class ToolResult:
         error_code: 失败时的错误码（``INVALID_ARGUMENT``、``TOOL_FAILED``、领域错误码……）。
         records: 结果里出现的记录（供 citation 补全标题和片段）。
         reminder_changes: 创建或修改的提醒（产出 ``reminder`` 事件）。
+        sources: 结果里的内容来自哪里（写进工具消息的 ``meta.sources``）。
         duration_ms: 执行耗时（由循环填写）。
     """
 
@@ -115,6 +125,7 @@ class ToolResult:
     error_code: str | None = None
     records: tuple[CitationRef, ...] = ()
     reminder_changes: tuple[ReminderRef, ...] = ()
+    sources: frozenset[ContentSource] = frozenset()
     duration_ms: int = 0
 
     @classmethod
@@ -130,6 +141,8 @@ class ToolPermission(StrEnum):
     """只读：同一步里并发执行。"""
     WRITE_OWN = "write_own"
     """改用户自己的数据：按原顺序逐个执行。"""
+    EXTERNAL = "external"
+    """把参数发给外部服务（联网搜索）：同一步里并发执行；可能泄露数据时由 ``ExternalSendGuardHook`` 拒绝。"""
     HIGH_RISK = "high_risk"
     """需要用户批准（Phase 4）；Phase 0 一律拒绝。"""
 

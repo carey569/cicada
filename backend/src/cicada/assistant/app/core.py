@@ -1,10 +1,12 @@
-"""Phase 0 的核心组件：7 个工具、5 个默认钩子、``base`` 提示片段、``clock`` 上下文提供者。
+"""Phase 0 的核心组件：7 个工具、5 个默认钩子、``base`` 提示片段、``clock`` 上下文提供者；
+以及可选的联网搜索（配置了搜索服务时注册）。
 
 工具的注册顺序就是发给模型的顺序（前缀缓存要求固定），改顺序等于改工具定义。
 """
 
 from .generate_title import GenerateTitle
 from .hooks.event_log import EventLogHook
+from .hooks.external_guard import ExternalSendGuardHook
 from .hooks.heartbeat import HeartbeatHook
 from .hooks.permission import PermissionHook
 from .hooks.title import TitleHook
@@ -19,6 +21,7 @@ from .ports import (
     RecordWriter,
     ReminderBook,
     UnitOfWorkFactory,
+    WebSearch,
 )
 from .prompts import BaseFragment, ClockProvider
 from .tools.records import get_record_tool, save_record_tool, search_records_tool
@@ -28,6 +31,7 @@ from .tools.reminders import (
     list_reminders_tool,
     update_reminder_tool,
 )
+from .tools.web import WebSearchFragment, web_search_tool
 
 TOOL_ORDER = (
     "search_records",
@@ -71,3 +75,12 @@ def register_core(
 
     components.register_fragment(BaseFragment())
     components.register_context(ClockProvider(lunar))
+
+
+def register_web_search(
+    components: AgentComponents, *, search: WebSearch, max_per_turn: int
+) -> None:
+    """注册联网搜索：``web_search`` 工具（排在核心工具之后）、提示片段和防外发的钩子。"""
+    components.register_tool(web_search_tool(search))
+    components.register_fragment(WebSearchFragment())
+    components.register_hook(ExternalSendGuardHook(max_per_turn))
