@@ -10,6 +10,7 @@ from ..domain.model import (
     RecordError,
     RecordKind,
     RecordOrigin,
+    ReminderSuggestion,
 )
 from .ports import LinkedReminder, ReminderLookup
 
@@ -49,6 +50,9 @@ class ReminderSuggestionView:
     title: str
     fire_at: datetime
     rrule: str | None
+    next_fire_at: datetime | None
+    """采纳后第一次提醒的时间（按规则算，农历日期不用模型换算的）；单次提醒同 ``fire_at``；
+    已采纳或算不出时为 None。"""
     note: str
     confidence: float
     evidence: str
@@ -223,8 +227,43 @@ def _reminder_links(
     return views
 
 
-def to_record_view(record: Record, linked: Sequence[LinkedReminder] | None = None) -> RecordView:
-    """领域对象 → 结果对象。``linked`` 是 reminders 里查到的这条记录的提醒（用于带上当前状态）。"""
+def _suggestion_view(
+    suggestion: ReminderSuggestion, first_fire_times: Mapping[str, datetime]
+) -> ReminderSuggestionView:
+    next_fire_at: datetime | None = None
+    if not suggestion.accepted:
+        next_fire_at = (
+            suggestion.fire_at
+            if suggestion.rrule is None
+            else first_fire_times.get(suggestion.fingerprint)
+        )
+    return ReminderSuggestionView(
+        suggestion_id=suggestion.fingerprint,
+        title=suggestion.title,
+        fire_at=suggestion.fire_at,
+        rrule=suggestion.rrule,
+        next_fire_at=next_fire_at,
+        note=suggestion.note,
+        confidence=suggestion.confidence,
+        evidence=suggestion.evidence,
+        reason=suggestion.reason,
+        accepted=suggestion.accepted,
+        reminder_id=suggestion.accepted_reminder_id,
+    )
+
+
+def to_record_view(
+    record: Record,
+    linked: Sequence[LinkedReminder] | None = None,
+    first_fire_times: Mapping[str, datetime] | None = None,
+) -> RecordView:
+    """领域对象 → 结果对象。
+
+    Args:
+        record: 记录。
+        linked: reminders 里查到的这条记录的提醒（用于带上当前状态）。
+        first_fire_times: 重复提醒建议（按指纹）采纳后第一次提醒的时间。
+    """
     if record.id is None:  # pragma: no cover  保存后才会转换
         raise ValueError("记录还没有 ID")
     file_view = _file_view(record)
@@ -246,19 +285,7 @@ def to_record_view(record: Record, linked: Sequence[LinkedReminder] | None = Non
         retryable=record.retryable,
         reminders=_reminder_links(record, linked),
         reminder_suggestions=[
-            ReminderSuggestionView(
-                suggestion_id=s.fingerprint,
-                title=s.title,
-                fire_at=s.fire_at,
-                rrule=s.rrule,
-                note=s.note,
-                confidence=s.confidence,
-                evidence=s.evidence,
-                reason=s.reason,
-                accepted=s.accepted,
-                reminder_id=s.accepted_reminder_id,
-            )
-            for s in record.reminder_suggestions
+            _suggestion_view(s, first_fire_times or {}) for s in record.reminder_suggestions
         ],
         captured_at=record.captured_at,
         created_at=record.created_at,
@@ -276,7 +303,21 @@ async def linked_reminders(
     return await lookup.for_records(ids)
 
 
+async def suggestion_fire_times(
+    lookup: ReminderLookup, records: Sequence[Record]
+) -> dict[str, datetime]:
+    """还没采纳的重复提醒建议（按指纹）采纳后第一次提醒的时间；单次提醒就是 ``fire_at``，不用算。"""
+    pending = [
+        s for r in records for s in r.reminder_suggestions if not s.accepted and s.rrule is not None
+    ]
+    if not pending:
+        return {}
+    times = await lookup.first_fire_times([s.to_intent() for s in pending])
+    return {s.fingerprint: when for s, when in zip(pending, times, strict=True) if when is not None}
+
+
 async def to_record_views(lookup: ReminderLookup, records: Sequence[Record]) -> list[RecordView]:
-    """批量转换，并带上提醒的当前状态。"""
+    """批量转换，并带上提醒的当前状态和提醒建议的第一次提醒时间。"""
     linked = await linked_reminders(lookup, records)
-    return [to_record_view(r, linked.get(r.id or 0)) for r in records]
+    first_fire_times = await suggestion_fire_times(lookup, records)
+    return [to_record_view(r, linked.get(r.id or 0), first_fire_times) for r in records]

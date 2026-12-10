@@ -44,7 +44,8 @@ export function toTimelineEntry(dto: RecordDto): TimelineEntry {
       .map((s) => ({
         id: s.id,
         title: s.title,
-        fireAt: new Date(s.fireAt),
+        // 按规则算出的第一次提醒时间（农历日期不用模型换算的）；算不出时退回模型给的时间
+        fireAt: new Date(s.nextFireAt ?? s.fireAt),
         rrule: s.rrule ?? undefined,
       })),
   };

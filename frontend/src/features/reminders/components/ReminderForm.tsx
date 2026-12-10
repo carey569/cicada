@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { fromDateTimeLocalValue } from '../../../shared/lib/format-date';
 import { Button } from '../../../shared/ui/Button';
 import type { ReminderFieldErrors } from '../hooks/useSaveReminder';
+import { normalizeRrule } from '../lib/rrule-options';
 import type { ReminderFormValues } from '../model';
 import { AdvancePicker } from './AdvancePicker';
 import { RepeatPicker } from './RepeatPicker';
@@ -12,6 +13,8 @@ export interface ReminderFormProps {
   isSaving: boolean;
   errors: ReminderFieldErrors;
   submitLabel: string;
+  /** 编辑已有提醒时，后端给的重复规则描述（如「每年除夕 20:00」） */
+  recurrenceLabel?: string | undefined;
   onSubmit: (values: ReminderFormValues) => void;
 }
 
@@ -22,6 +25,7 @@ export function ReminderForm({
   isSaving,
   errors,
   submitLabel,
+  recurrenceLabel,
   onSubmit,
 }: ReminderFormProps) {
   const [values, setValues] = useState(initial);
@@ -29,6 +33,13 @@ export function ReminderForm({
   const fireAtIso = fromDateTimeLocalValue(values.fireAtLocal, timeZone);
   const fireAtDate = fireAtIso === undefined ? undefined : new Date(fireAtIso);
   const titleMessage = titleError ?? errors.title;
+  // 认不出的规则（如「每年除夕」）显示后端的描述，改过规则后就不再适用
+  const customHint =
+    recurrenceLabel !== undefined &&
+    initial.repeat === 'custom' &&
+    normalizeRrule(values.customRrule) === normalizeRrule(initial.customRrule)
+      ? `当前规则：${recurrenceLabel}`
+      : undefined;
 
   const handleSubmit = (event: FormEvent): void => {
     event.preventDefault();
@@ -87,6 +98,7 @@ export function ReminderForm({
         customRrule={values.customRrule}
         date={fireAtDate}
         timeZone={timeZone}
+        customHint={customHint}
         error={errors.repeat}
         onChange={(repeat) => setValues({ ...values, repeat })}
         onCustomChange={(customRrule) => setValues({ ...values, customRrule })}

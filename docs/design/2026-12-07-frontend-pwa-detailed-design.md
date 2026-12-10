@@ -209,6 +209,7 @@
   - 标题（必填）、备注；
   - 时间：原生 `<input type="datetime-local">`，按用户时区理解，提交时转成带时区的 RFC 3339；
   - 重复：不重复 / 每天 / 工作日 / 每周（当天星期几）/ 每月（当天日期）/ 自定义 RRULE（高级，直接输入文本，交给后端校验）。对应 `FREQ=DAILY`、`FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR`、`FREQ=WEEKLY;BYDAY=<当天>`、`FREQ=MONTHLY;BYMONTHDAY=<当天>`；
+  - 重复里的每年和农历（2026-12-10 增加）：每年（当天几月几号）/ 每月农历（当天的农历日子，如「每月农历初一」）/ 每年农历（当天的农历月日，如「每年农历三月廿九」，闰月写作 `6L`）。对应 `FREQ=YEARLY;BYMONTH=<月>;BYMONTHDAY=<日>`、`FREQ=MONTHLY;RSCALE=CHINESE;BYMONTHDAY=<农历日>`、`FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=<农历月>;BYMONTHDAY=<农历日>`。公历 → 农历用 `features/reminders/lib/lunar.ts`，数据表 `lunar-data.ts` 由 `backend/scripts/gen_lunar_table.py` 从后端同一份数据（borax）生成，前后端换算一致；不用浏览器的 `Intl` 农历，它在 2027、2030 年等年份差一天。认不出的规则（如「每年除夕」「每月农历初一、十五」）归为自定义，输入框下显示后端给的描述「当前规则：…」；
   - 提前提醒（2026-12-10 增加）：多选「提前 30 天 / 1 周 / 3 天 / 1 天 / 2 小时 / 30 分钟」，最多 5 个，提交 ISO 8601 时长（`P30D` 等）；对话或记录里设的其它提前量也列出来，原样保留；
   - 错误：`REMINDER_IN_PAST`「这个时间已经过了」、`REMINDER_INVALID_RRULE`「重复规则无效」，提示显示在对应字段下面。
 - **详情**（`ReminderDetailPage`，也是推送点开的页面）：大号标题、触发时间、重复规则的中文描述、提前提醒（「提前 30 天、1 周」及下一次提前提醒的时间）、来源（「来自记录 #123」或「来自对话」，可点击）、大按钮「完成」「推迟」，以及「编辑」「删除」。iOS 通知没有动作按钮，用户点开通知后就在这里操作。
@@ -1112,7 +1113,8 @@ sequenceDiagram
 - `parseChatEvent`：每种事件的合法数据；缺字段时报错；未知事件名被忽略。
 - `client.ts`：解开统一响应体；`code !== 'OK'` 抛 `ApiError`；401 调用处理函数；超时得到 `TIMEOUT`；用户取消得到 `ABORTED`；写请求带 CSRF 请求头，GET 不带。
 - `recorder-mime`：不同的 `isTypeSupported` 返回值组合下选出的格式。
-- RRULE 与「重复」选项的互相转换；无法识别的 RRULE 归为「自定义」。
+- RRULE 与「重复」选项的互相转换（含每年、农历每月、农历每年，按提醒时区取当天日期）；无法识别的 RRULE 归为「自定义」。
+- 公历 → 农历：春节前后、闰月、数据表两端；与后端 borax 的结果一致。
 - `compressImage`：长边计算、小图不处理、压缩后更大时返回原图（用替身 canvas）。
 - 离线队列（`fake-indexeddb`）：入队、按时间顺序上传、成功删除、网络错误退避、不可重试错误标记失败、401 暂停、重放时幂等键不变。
 

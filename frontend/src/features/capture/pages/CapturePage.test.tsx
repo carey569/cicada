@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setUserTimeZone } from '../../../shared/lib/timezone';
 import { ok } from '../../../test/envelope';
 import { recordDto } from '../../../test/fixtures';
 import { renderRoutes } from '../../../test/render';
@@ -166,6 +167,7 @@ describe('CapturePage', () => {
             title: '空腹准备',
             fireAt: '2026-12-15T13:00:00Z',
             rrule: null,
+            nextFireAt: accepted ? null : '2026-12-15T13:00:00Z',
             note: '',
             confidence: 0.6,
             evidence: '记得空腹',
@@ -199,5 +201,38 @@ describe('CapturePage', () => {
     await waitFor(() => expect(accepted).toBe(true));
     // 采纳后建议卡片消失（对应的提醒出现在 reminders 里）
     await waitFor(() => expect(screen.queryByText(/要设个提醒吗？/)).not.toBeInTheDocument());
+  });
+
+  it('提醒建议显示按规则算出的时间，不用模型换算的农历日期', async () => {
+    setUserTimeZone('Asia/Shanghai');
+    const record = recordDto({
+      id: '13',
+      rawText: '爸爸生日是农历三月廿九',
+      status: 'ready',
+      reminderSuggestions: [
+        {
+          id: 'c3d4',
+          title: '爸爸农历生日',
+          // 模型把三月廿九算成了 4 月 25 日，按规则是 5 月 5 日
+          fireAt: '2099-04-25T00:00:00Z',
+          rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29',
+          nextFireAt: '2099-05-05T00:00:00Z',
+          note: '',
+          confidence: 0.6,
+          evidence: '爸爸生日是农历三月廿九',
+          reason: null,
+          accepted: false,
+          reminderId: null,
+        },
+      ],
+    });
+    server.use(
+      http.get('*/api/v1/records', () => ok({ items: [record], total: 1, page: 1, pageSize: 20 })),
+    );
+    renderRoutes([{ path: '/', element: <CapturePage /> }], '/');
+    const card = await screen.findByText(/要设个提醒吗？/);
+    expect(card).toHaveTextContent('2099/05/05 08:00');
+    expect(card).not.toHaveTextContent('04/25');
+    setUserTimeZone(undefined);
   });
 });

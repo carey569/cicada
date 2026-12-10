@@ -104,8 +104,12 @@ class ReminderSuggestionOut(ApiModel):
 
     id: str = Field(description="建议 ID")
     title: str
-    fire_at: datetime
+    fire_at: datetime = Field(description="模型给出的时间（重复提醒是第一次的参考时间）")
     rrule: str | None
+    next_fire_at: datetime | None = Field(
+        description="采纳后第一次提醒的时间：按规则算，农历日期以规则为准；单次提醒同 fireAt；"
+        "已采纳（看 reminders 里对应的提醒）或算不出时为 null"
+    )
     note: str
     confidence: float
     evidence: str = Field(description="原文中对应的那句话")
@@ -121,6 +125,7 @@ class ReminderSuggestionOut(ApiModel):
             title=view.title,
             fire_at=view.fire_at,
             rrule=view.rrule,
+            next_fire_at=view.next_fire_at,
             note=view.note,
             confidence=view.confidence,
             evidence=view.evidence,

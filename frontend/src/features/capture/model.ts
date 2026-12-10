@@ -37,6 +37,7 @@ export interface DetectedReminder {
 export interface SuggestedReminder {
   id: string;
   title: string;
+  /** 采纳后第一次提醒的时间 */
   fireAt: Date;
   rrule: string | undefined;
 }

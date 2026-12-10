@@ -6,11 +6,11 @@ from datetime import datetime, timedelta
 from ..domain.model import (
     Reminder,
     ReminderSource,
-    lunar_anchor,
     normalize_rrule,
     require_aware,
     validate_timezone,
 )
+from ._schedule import first_schedule
 from .ports import SUBJECT_TYPE, Clock, RecurrenceCalculator, UnitOfWorkFactory, UserPreferences
 from .views import ReminderView, to_view
 
@@ -69,11 +69,7 @@ class CreateReminder:
         fire_at = require_aware(cmd.fire_at, "fireAt")
         timezone = validate_timezone(cmd.timezone or await self._preferences.timezone_name())
         rrule = normalize_rrule(cmd.rrule)
-        fire_at = lunar_anchor(fire_at, rrule, timezone, now)
-        first_due = None
-        if rrule is not None:
-            await self._recurrence.validate(rrule, fire_at, timezone, now)
-            first_due = await self._recurrence.first_due(rrule, fire_at, timezone, now)
+        fire_at, first_due = await first_schedule(self._recurrence, fire_at, rrule, timezone, now)
         reminder = Reminder.new(
             title=cmd.title,
             note=cmd.note,

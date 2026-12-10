@@ -10,8 +10,24 @@ import { ReminderEditPage } from './ReminderEditPage';
 
 const routes = [
   { path: '/reminders/new', element: <ReminderEditPage /> },
+  { path: '/reminders/:reminderId/edit', element: <ReminderEditPage /> },
   { path: '/reminders/:reminderId', element: <p>提醒详情</p> },
 ];
+
+/** 爸爸的农历生日：每年农历三月廿九 08:00，当前这一次是 2027-05-05 */
+function lunarReminderDto(overrides: Record<string, unknown> = {}) {
+  return reminderDto({
+    id: '3',
+    title: '爸爸农历生日',
+    fireAt: '2026-12-10T00:00:00Z',
+    rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29',
+    recurrenceLabel: '每年农历三月廿九 08:00',
+    dueAt: '2027-05-05T00:00:00Z',
+    nextFireAt: '2027-05-05T00:00:00Z',
+    fires: [],
+    ...overrides,
+  });
+}
 
 function reminderDto(overrides: Record<string, unknown> = {}) {
   return {
@@ -111,6 +127,78 @@ describe('ReminderEditPage', () => {
     renderRoutes(routes, '/reminders/new');
     await fillForm();
     expect(await screen.findByText('重复规则无效：间隔不能小于 1 分钟')).toBeInTheDocument();
+  });
+
+  it('编辑农历提醒：显示农历选项，改钟点时提交同一条农历规则', async () => {
+    let body: unknown;
+    server.use(
+      http.get('*/api/v1/reminders/3', () => ok(lunarReminderDto())),
+      http.patch('*/api/v1/reminders/3', async ({ request }) => {
+        body = await request.json();
+        return ok(lunarReminderDto());
+      }),
+    );
+    renderRoutes(routes, '/reminders/3/edit');
+    const repeat = await screen.findByLabelText('重复');
+    expect(repeat).toHaveDisplayValue('每年农历三月廿九');
+    expect(screen.queryByLabelText('RRULE（高级）')).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    const time = screen.getByLabelText('时间');
+    await user.clear(time);
+    await user.type(time, '2027-05-05T09:00');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('提醒详情')).toBeInTheDocument();
+    expect(body).toEqual({
+      fireAt: '2027-05-05T09:00:00+08:00',
+      rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29',
+    });
+  });
+
+  it('认不出的农历规则显示后端的描述', async () => {
+    server.use(
+      http.get('*/api/v1/reminders/3', () =>
+        ok(
+          lunarReminderDto({
+            rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=12;BYMONTHDAY=-1',
+            recurrenceLabel: '每年除夕 08:00',
+            dueAt: '2027-02-05T00:00:00Z',
+            nextFireAt: '2027-02-05T00:00:00Z',
+          }),
+        ),
+      ),
+    );
+    renderRoutes(routes, '/reminders/3/edit');
+    expect(await screen.findByLabelText('重复')).toHaveDisplayValue('自定义');
+    expect(screen.getByText('当前规则：每年除夕 08:00')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('RRULE（高级）'), ';SKIP=OMIT');
+    expect(screen.queryByText('当前规则：每年除夕 08:00')).not.toBeInTheDocument();
+  });
+
+  it('新建时可以选农历每年，按所选日期换算', async () => {
+    setUserTimeZone('Asia/Shanghai');
+    let body: unknown;
+    server.use(
+      http.post('*/api/v1/reminders', async ({ request }) => {
+        body = await request.json();
+        return ok(lunarReminderDto(), 201);
+      }),
+    );
+    renderRoutes(routes, '/reminders/new');
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('标题'), '爸爸农历生日');
+    const time = screen.getByLabelText('时间');
+    await user.clear(time);
+    await user.type(time, '2027-05-05T08:00');
+    await user.selectOptions(screen.getByLabelText('重复'), 'lunarYearly');
+    expect(screen.getByLabelText('重复')).toHaveDisplayValue('每年农历三月廿九');
+    await user.click(screen.getByRole('button', { name: '创建提醒' }));
+    expect(await screen.findByText('提醒详情')).toBeInTheDocument();
+    expect(body).toMatchObject({
+      fireAt: '2027-05-05T08:00:00+08:00',
+      rrule: 'FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29',
+    });
+    setUserTimeZone(undefined);
   });
 
   it('标题为空时提示必填，不提交', async () => {

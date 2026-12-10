@@ -6,6 +6,7 @@
 ``ReminderScheduler`` 适配器调用（结果都是 ``app.views`` 里的 frozen dataclass）：
 
 - ``create_reminder``：``CreateReminder``，``await (CreateReminderCommand) -> ReminderView``
+- ``preview_reminder``：``PreviewReminder``，``await (Sequence[PreviewReminderQuery]) -> list[datetime | None]``
 - ``update_reminder``：``UpdateReminder``，``await (UpdateReminderCommand) -> ReminderView``
 - ``cancel_reminder``：``CancelReminder``，``await (CancelReminderCommand) -> ReminderView``
 - ``list_reminders``：``ListReminders``，``await (ReminderQuery) -> ReminderPage``
@@ -34,6 +35,7 @@ from cicada.reminders.app.get_reminder import GetReminder
 from cicada.reminders.app.list_reminders import ListReminders
 from cicada.reminders.app.next_due_time import NextDueTime
 from cicada.reminders.app.ports import Clock, Notifier
+from cicada.reminders.app.preview_reminder import PreviewReminder
 from cicada.reminders.app.snooze_reminder import SnoozeReminder
 from cicada.reminders.app.update_reminder import UpdateReminder
 from cicada.reminders.domain.snooze import SnoozeHours
@@ -71,6 +73,7 @@ def make_builder(
 
         recurrence = DateutilRecurrenceCalculator()
         create = CreateReminder(uow, clk, recurrence, ctx.settings_store)
+        preview = PreviewReminder(clk, recurrence, ctx.settings_store)
         update = UpdateReminder(uow, clk, recurrence)
         cancel = CancelReminder(uow, clk)
         list_reminders = ListReminders(uow)
@@ -98,6 +101,7 @@ def make_builder(
             error_codes=ERROR_CODES,
             exports={
                 "create_reminder": create,
+                "preview_reminder": preview,
                 "update_reminder": update,
                 "cancel_reminder": cancel,
                 "list_reminders": list_reminders,

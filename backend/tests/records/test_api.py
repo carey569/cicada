@@ -495,6 +495,45 @@ async def test_accept_reminder_suggestion(settings: Settings, database: Database
         )
 
 
+async def test_suggestion_shows_first_fire_time_by_rule(
+    settings: Settings, database: Database
+) -> None:
+    """农历建议的卡片时间按规则算（不用模型换算的日期），和采纳后创建的提醒一致。"""
+    fire = tomorrow_nine_beijing()
+    lunar = "FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29"
+    async with records_app(settings) as h:
+        created = await h.create("爸爸生日是农历三月廿九，到时候提醒我")
+        h.chat.script(
+            [
+                enrichment(
+                    "爸爸生日",
+                    intents=[
+                        intent("爸爸生日", fire, rrule=lunar, confidence=0.6),
+                        intent("订蛋糕", fire, confidence=0.6),
+                    ],
+                )
+            ]
+        )
+        assert await h.run_jobs() == []
+        record = await h.get(created["id"])
+        by_title = {s["title"]: s for s in record["reminderSuggestions"]}
+        assert by_title["订蛋糕"]["nextFireAt"] == by_title["订蛋糕"]["fireAt"]
+        birthday = by_title["爸爸生日"]
+        assert birthday["nextFireAt"] is not None
+        [item] = envelope(await h.client.get(RECORDS), 200)["items"]
+        assert {s["title"]: s["nextFireAt"] for s in item["reminderSuggestions"]} == {
+            "爸爸生日": birthday["nextFireAt"],
+            "订蛋糕": by_title["订蛋糕"]["fireAt"],
+        }
+        url = f"{RECORDS}/{created['id']}/reminder-suggestions/{birthday['id']}/accept"
+        data = envelope(await h.client.post(url), 200)
+        [reminder] = data["reminders"]
+        assert reminder["nextFireAt"] == birthday["nextFireAt"]
+        # 已采纳的建议不再给时间，看对应的提醒
+        accepted = {s["title"]: s["nextFireAt"] for s in data["reminderSuggestions"]}
+        assert accepted["爸爸生日"] is None
+
+
 async def test_accept_suggestion_rejected_by_reminders(
     settings: Settings, database: Database
 ) -> None:
@@ -505,6 +544,7 @@ async def test_accept_suggestion_rejected_by_reminders(
         )
         assert await h.run_jobs() == []
         [suggestion] = (await h.get(created["id"]))["reminderSuggestions"]
+        assert suggestion["nextFireAt"] == suggestion["fireAt"]
         url = f"{RECORDS}/{created['id']}/reminder-suggestions/{suggestion['id']}/accept"
         body = envelope(await h.client.post(url), 400, "INVALID_ARGUMENT")
         assert body is None

@@ -30,6 +30,7 @@ src/cicada/reminders/
   app/ports.py             # ReminderRepository、RecurrenceCalculator、Notifier、Clock、EventLog、UnitOfWork
   app/create_reminder.py  update_reminder.py  snooze_reminder.py  complete_reminder.py
   app/cancel_reminder.py  list_reminders.py   fire_due_reminders.py  next_due_time.py
+  app/preview_reminder.py  # 按新建的规则算出第一次提醒的时间，不保存（records 的建议卡片用）
   adapters/api/            # router.py、schemas.py、errors.py
   adapters/db/             # models.py、repository.py
   adapters/rrule.py        # RecurrenceCalculator：公历规则用 dateutil，农历规则转给 lunar.py
@@ -294,6 +295,7 @@ class RecurrenceCalculator(Protocol):
 - **完成 / 推迟**：在 App 里对提前提醒点「完成」：单次提醒整条完成（提前办完了，正式那次不再提醒），重复提醒只标记这一次已处理；提前提醒不能推迟（`REMINDER_NOT_ACTIVE`）。
 - **去重**：部分唯一索引 `reminder_fires_advance_uniq (reminder_id, occurrence_at, lead_seconds) WHERE kind = 'advance'`。
 - **农历规则的日期**（同日加固）：规则带 `RSCALE` 时，晚于现在的 `fire_at` 挪到今天的同一钟点再算（`lunar_anchor`）。模型自己换算的农历日期常常不准，算晚了会把今年那次跳过；只在新建或改了时间、规则时处理。
+- **预览**：`PreviewReminder`（导出名 `preview_reminder`）和 `CreateReminder` 共用 `app/_schedule.py` 的 `first_schedule`，按同一套规则算出第一次提醒的时间但不保存。records 的提醒建议卡片显示它，卡片上的时间和采纳后创建的提醒一致（模型把爸爸的农历三月廿九算成 4 月 25 日时，卡片显示 5 月 5 日）。
 
 ---
 

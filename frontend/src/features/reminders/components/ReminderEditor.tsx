@@ -21,6 +21,7 @@ export function ReminderEditor({ reminder }: ReminderEditorProps) {
       isSaving={isSaving}
       errors={errors}
       submitLabel={reminder ? '保存' : '创建提醒'}
+      recurrenceLabel={reminder?.recurrenceLabel}
       onSubmit={save}
     />
   );

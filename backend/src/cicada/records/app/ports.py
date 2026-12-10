@@ -689,12 +689,20 @@ class ReminderScheduler(Protocol):
 
 
 class ReminderLookup(Protocol):
-    """查询由记录创建的提醒的当前状态。"""
+    """查询由记录创建的提醒的当前状态，以及提醒建议采纳后第一次提醒的时间。"""
 
     async def for_records(
         self, record_ids: Sequence[RecordId]
     ) -> dict[RecordId, list[LinkedReminder]]:
         """按记录分组；查不到（或 reminders 不可用）的记录不在结果里。"""
+        ...
+
+    async def first_fire_times(self, intents: Sequence[ReminderIntent]) -> list[datetime | None]:
+        """逐条按 reminders 的规则算出创建后第一次提醒的时间（不创建）。
+
+        农历日期以规则为准，不用模型换算的 ``fire_at``。规则无效、已经没有未来的时间或 reminders
+        不可用时为 None。
+        """
         ...
 
 

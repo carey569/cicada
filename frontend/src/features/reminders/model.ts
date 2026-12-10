@@ -47,7 +47,16 @@ export interface ReminderPage {
   total: number;
 }
 
-export type RepeatOption = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'custom';
+export type RepeatOption =
+  | 'none'
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'monthly'
+  | 'yearly'
+  | 'lunarMonthly'
+  | 'lunarYearly'
+  | 'custom';
 
 export type SnoozePreset = '10m' | '1h' | 'tonight' | 'tomorrow-morning';
 export type SnoozeChoice = { option: SnoozePreset } | { option: 'custom'; until: Date };

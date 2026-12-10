@@ -7,6 +7,8 @@ export interface RepeatPickerProps {
   /** 用来描述「每周几」「每月几号」 */
   date: Date | undefined;
   timeZone: string;
+  /** 自定义规则的中文描述（编辑已有提醒、规则没改时显示） */
+  customHint?: string | undefined;
   error?: string | undefined;
   onChange: (value: RepeatOption) => void;
   onCustomChange: (value: string) => void;
@@ -18,6 +20,9 @@ const OPTIONS: readonly RepeatOption[] = [
   'weekdays',
   'weekly',
   'monthly',
+  'yearly',
+  'lunarMonthly',
+  'lunarYearly',
   'custom',
 ];
 
@@ -25,12 +30,13 @@ function isRepeatOption(value: string): value is RepeatOption {
   return OPTIONS.some((option) => option === value);
 }
 
-/** 重复规则：不重复 / 每天 / 工作日 / 每周 / 每月 / 自定义 RRULE。 */
+/** 重复规则：不重复 / 每天 / 工作日 / 每周 / 每月 / 每年 / 农历每月 / 农历每年 / 自定义 RRULE。 */
 export function RepeatPicker({
   value,
   customRrule,
   date,
   timeZone,
+  customHint,
   error,
   onChange,
   onCustomChange,
@@ -69,6 +75,9 @@ export function RepeatPicker({
             className="min-h-touch rounded-sm border border-border bg-surface px-3 font-mono"
           />
         </label>
+      )}
+      {value === 'custom' && customHint !== undefined && (
+        <p className="text-sm text-muted">{customHint}</p>
       )}
       {error !== undefined && (
         <p id="repeat-error" role="alert" className="text-sm text-danger">

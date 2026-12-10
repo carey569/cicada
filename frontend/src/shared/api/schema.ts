@@ -1930,10 +1930,16 @@ export interface components {
       /**
        * Fireat
        * Format: date-time
+       * @description 模型给出的时间（重复提醒是第一次的参考时间）
        */
       fireAt: string;
       /** Rrule */
       rrule: string | null;
+      /**
+       * Nextfireat
+       * @description 采纳后第一次提醒的时间：按规则算，农历日期以规则为准；单次提醒同 fireAt；已采纳（看 reminders 里对应的提醒）或算不出时为 null
+       */
+      nextFireAt: string | null;
       /** Note */
       note: string;
       /** Confidence */

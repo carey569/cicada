@@ -7,7 +7,7 @@ import { getUserTimeZone } from '../../../shared/lib/timezone';
 import { showToast } from '../../../shared/lib/toast';
 import { createReminder, updateReminder } from '../api';
 import { sortAdvance } from '../lib/advance-options';
-import { repeatToRrule } from '../lib/rrule-options';
+import { isLunarRepeat, lunarDateOf, repeatToRrule } from '../lib/rrule-options';
 import { reminderPath, type Reminder, type ReminderFormValues } from '../model';
 import { useInvalidateReminders } from './useInvalidateReminders';
 
@@ -33,7 +33,11 @@ export function toReminderRequest(
   if (fireAt === undefined) {
     throw new ApiError('INVALID_ARGUMENT', '请选择提醒时间', 400);
   }
-  const rrule = repeatToRrule(values.repeat, new Date(fireAt), timeZone, values.customRrule);
+  const date = new Date(fireAt);
+  if (isLunarRepeat(values.repeat) && lunarDateOf(date, timeZone) === undefined) {
+    throw new ApiError('INVALID_ARGUMENT', '农历重复只支持 1901–2100 年', 400);
+  }
+  const rrule = repeatToRrule(values.repeat, date, timeZone, values.customRrule);
   return {
     title: values.title.trim(),
     note: values.note.trim() === '' ? null : values.note.trim(),

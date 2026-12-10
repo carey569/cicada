@@ -976,7 +976,7 @@ def fuse(vector_hits: list[ChunkHit], keyword_hits: list[ChunkHit], k: int = RRF
 
 - 文件类的 `file`：`{"name": "合同.pdf", "mime": "application/pdf", "size": 482113, "url": "/api/v1/records/123/file"}`。
 - `reminders`：本记录自动创建的提醒 `[{"reminderId": "45", "title": "给王老师回邮件", "nextFireAt": "2026-12-08T01:00:00Z"}]`。
-- `reminderSuggestions`：`[{"title": "...", "fireAt": "...", "rrule": null, "confidence": 0.65, "reason": null}]`。
+- `reminderSuggestions`：`[{"title": "...", "fireAt": "...", "rrule": null, "nextFireAt": "...", "confidence": 0.65, "reason": null}]`。`fireAt` 是模型给的时间；`nextFireAt` 是采纳后第一次提醒的时间，由 reminders 的 `preview_reminder` 按新建提醒的同一套规则算出（农历日期以规则为准，模型换算的农历日期常常不准），建议卡片显示它；单次提醒与 `fireAt` 相同，已采纳或算不出时为 null（2026-12-10 增加）。
 - `error`：`{"code": "AUDIO_TOO_LONG", "message": "录音超过 20 分钟"}`。
 
 ### 10.2 `POST /records`

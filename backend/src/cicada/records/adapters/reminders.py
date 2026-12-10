@@ -6,6 +6,7 @@ reminders 必须在 records 之前构建（``MODULE_BUILDERS`` 里排在前面�
 
 import logging
 from collections.abc import Sequence
+from datetime import datetime
 
 from cicada.platform.durations import parse_duration
 from cicada.platform.modules import ExportRegistry
@@ -16,6 +17,7 @@ from cicada.reminders.app.cancel_reminders_for_record import CancelRemindersForR
 from cicada.reminders.app.create_reminder import CreateReminder, CreateReminderCommand
 from cicada.reminders.app.list_reminders import ListReminders
 from cicada.reminders.app.ports import ReminderQuery
+from cicada.reminders.app.preview_reminder import PreviewReminder, PreviewReminderQuery
 from cicada.reminders.domain.errors import ReminderError
 
 logger = logging.getLogger(__name__)
@@ -78,6 +80,15 @@ class RemindersGateway:
             logger.warning("reminders 不可用，记录 %s 的提醒没有取消", record_id)
             return 0
         return await cancel(record_id)
+
+    async def first_fire_times(self, intents: Sequence[ReminderIntent]) -> list[datetime | None]:
+        """按 reminders 新建提醒的规则算出第一次提醒的时间（不创建）。"""
+        preview = self._export("preview_reminder", PreviewReminder)
+        if preview is None:
+            return [None] * len(intents)
+        return await preview(
+            [PreviewReminderQuery(fire_at=i.fire_at, rrule=i.rrule) for i in intents]
+        )
 
     async def for_records(self, record_ids: Sequence[int]) -> dict[int, list[LinkedReminder]]:
         """按记录查提醒的当前状态。"""

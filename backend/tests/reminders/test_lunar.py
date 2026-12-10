@@ -10,6 +10,7 @@ from cicada.reminders.adapters.rrule import DateutilRecurrenceCalculator
 from cicada.reminders.app.create_reminder import CreateReminder, CreateReminderCommand
 from cicada.reminders.app.fire_due_reminders import FireDueReminders
 from cicada.reminders.app.get_reminder import GetReminder
+from cicada.reminders.app.preview_reminder import PreviewReminder, PreviewReminderQuery
 from cicada.reminders.app.update_reminder import UpdateReminder, UpdateReminderCommand
 from cicada.reminders.domain.errors import InvalidRecurrenceError
 from tests.reminders.fakes import NOW, Env
@@ -221,3 +222,26 @@ async def test_create_update_and_fire_lunar_reminder() -> None:
     assert after.status == "active"
     assert after.next_fire_at == local(2027, 11, 29, 8).astimezone(UTC)
     assert any(push.title == "提醒：外婆生日" for push in env.notifier.sent)
+
+
+async def test_preview_uses_rule_not_model_date() -> None:
+    """建议卡片的时间：农历日期按规则算，和采纳后创建的提醒一致。"""
+    env = Env()
+    preview = PreviewReminder(env.clock, env.recurrence, env.preferences)
+    create = CreateReminder(env.factory, env.clock, env.recurrence, env.preferences)
+    dad = "FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=3;BYMONTHDAY=29"
+    # 模型把三月廿九换算成了 4 月 25 日（实际是 5 月 5 日）
+    wrong = local(2027, 4, 25, 8)
+    single = NOW + timedelta(hours=1)
+    times = await preview(
+        [
+            PreviewReminderQuery(fire_at=wrong, rrule=dad),
+            PreviewReminderQuery(fire_at=single),
+            PreviewReminderQuery(fire_at=wrong, rrule="FREQ=YEARLY;RSCALE=CHINESE;BYMONTH=13"),
+            PreviewReminderQuery(fire_at=wrong, rrule=dad, timezone="Mars/Base"),
+        ]
+    )
+    assert times == [local(2027, 5, 5, 8).astimezone(UTC), single, None, None]
+    created = await create(CreateReminderCommand(title="爸爸生日", fire_at=wrong, rrule=dad))
+    assert created.next_fire_at == times[0]
+    assert await preview([]) == []
