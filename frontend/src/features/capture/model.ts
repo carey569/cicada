@@ -26,6 +26,21 @@ export type NewCapture =
   | { kind: 'text'; text: string }
   | { kind: 'file'; blob: Blob; fileName: string; mime: string; text?: string | undefined };
 
+/** 选中、还没保存的附件（保存附件面板里的一项） */
+export interface SelectedAttachment {
+  /** 本次选择内唯一，用作列表 key 和移除时的标识 */
+  id: string;
+  file: File;
+  /** 图片预览的 object URL；不是图片时为 undefined */
+  previewUrl: string | undefined;
+}
+
+/** 批量保存的进度 */
+export interface SaveProgress {
+  done: number;
+  total: number;
+}
+
 export interface DetectedReminder {
   id: string;
   title: string;

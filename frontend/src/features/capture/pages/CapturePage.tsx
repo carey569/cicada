@@ -1,28 +1,22 @@
-import { useState } from 'react';
 import { showToast } from '../../../shared/lib/toast';
 import { Icon } from '../../../shared/ui/Icon';
 import { PageHeader } from '../../../shared/ui/PageHeader';
 import { AttachmentSheet } from '../components/AttachmentSheet';
 import { CaptureComposer } from '../components/CaptureComposer';
 import { CaptureTimeline } from '../components/CaptureTimeline';
+import { useAttachments } from '../hooks/useAttachments';
 import { useCaptureActions } from '../hooks/useCaptureActions';
 import { useCaptureDraft } from '../hooks/useCaptureDraft';
 import { useOfflineQueue } from '../hooks/useOfflineQueue';
 import { useRecorder } from '../hooks/useRecorder';
 
-interface Attachment {
-  file: File;
-  previewUrl: string | undefined;
-}
-
-/** 记（默认首页）：输入框、点击录音、拍照 / 选文件，下方是最近记录时间线。 */
+/** 记（默认首页）：输入框、点击录音、拍照 / 选文件（可多选），下方是最近记录时间线。 */
 export function CapturePage() {
   const draft = useCaptureDraft();
   const queue = useOfflineQueue();
   const actions = useCaptureActions();
   const recorder = useRecorder({ onAutoStop: (result) => void actions.saveRecording(result) });
-  const [attachment, setAttachment] = useState<Attachment | undefined>(undefined);
-  const [isSavingFile, setIsSavingFile] = useState(false);
+  const attachments = useAttachments(actions.saveFile);
 
   const handleSave = (): void => {
     const text = draft.text;
@@ -35,27 +29,6 @@ export function CapturePage() {
     void recorder.stop().then((result) => {
       if (result) void actions.saveRecording(result);
       else showToast('录音太短，已丢弃');
-    });
-  };
-
-  const handleFileChosen = (file: File): void => {
-    if (!actions.checkFile(file)) return;
-    // 图片预览用的 object URL，关闭面板时回收
-    const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
-    setAttachment({ file, previewUrl });
-  };
-
-  const closeAttachment = (): void => {
-    if (attachment?.previewUrl !== undefined) URL.revokeObjectURL(attachment.previewUrl);
-    setAttachment(undefined);
-  };
-
-  const handleSaveAttachment = (caption: string): void => {
-    if (!attachment) return;
-    setIsSavingFile(true);
-    void actions.saveFile(attachment.file, caption).then((ok) => {
-      setIsSavingFile(false);
-      if (ok) closeAttachment();
     });
   };
 
@@ -79,15 +52,16 @@ export function CapturePage() {
         recorder={recorder}
         onRecordDone={handleRecordDone}
         onRecordCancel={() => recorder.cancel()}
-        onFileChosen={handleFileChosen}
+        onFilesChosen={attachments.choose}
       />
       <CaptureTimeline />
       <AttachmentSheet
-        file={attachment?.file}
-        previewUrl={attachment?.previewUrl}
-        isSaving={isSavingFile}
-        onSave={handleSaveAttachment}
-        onCancel={closeAttachment}
+        key={attachments.batchKey}
+        items={attachments.items}
+        progress={attachments.progress}
+        onRemove={attachments.remove}
+        onSave={(caption) => void attachments.save(caption)}
+        onCancel={attachments.cancel}
       />
     </>
   );

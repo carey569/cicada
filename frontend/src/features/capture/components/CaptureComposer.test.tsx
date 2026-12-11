@@ -22,7 +22,7 @@ function renderComposer(recorder: UseRecorder) {
       onTextChange={vi.fn()}
       onSave={vi.fn()}
       recorder={recorder}
-      onFileChosen={vi.fn()}
+      onFilesChosen={vi.fn()}
       {...handlers}
     />,
   );

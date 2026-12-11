@@ -1,11 +1,8 @@
-import { ERROR_MESSAGES } from '../../../shared/api/errors';
 import { compressImage } from '../../../shared/lib/compress-image';
 import { showToast } from '../../../shared/lib/toast';
 import { QueueStorageError } from '../offline-queue';
 import type { RecordingResult } from './useRecorder';
 import { useOfflineQueue } from './useOfflineQueue';
-
-export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 function timestamp(): string {
   const now = new Date();
@@ -37,15 +34,6 @@ export function useCaptureActions() {
       reportEnqueueError(err);
       return false;
     }
-  };
-
-  /** 选文件 / 拍照后先检查大小：超过 50 MB 直接提示，不上传。 */
-  const checkFile = (file: File): boolean => {
-    if (file.size > MAX_FILE_BYTES) {
-      showToast(ERROR_MESSAGES.FILE_TOO_LARGE ?? '文件太大', 'error');
-      return false;
-    }
-    return true;
   };
 
   /** 保存文件（图片先压缩到长边 2048px），可附一段文字说明。 */
@@ -86,5 +74,5 @@ export function useCaptureActions() {
     }
   };
 
-  return { saveText, checkFile, saveFile, saveRecording };
+  return { saveText, saveFile, saveRecording };
 }

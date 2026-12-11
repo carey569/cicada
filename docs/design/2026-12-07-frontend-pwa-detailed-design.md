@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-10
+- 最后更新：2026-12-11
 - 状态：评审中
 
 对应总方案 [§4.1、§4.2、§4.4（SSE 事件）、§4.5](2026-12-07-cicada-design.md)。共用约定见 [详细设计索引](2026-12-07-detailed-design-index.md)，分层和依赖规则见 [前端架构规范](../standards/2026-12-07-frontend-architecture.md)，写法见 [TypeScript 编码规范](../standards/2026-12-07-typescript-coding-standards.md)。本文路径都相对 `frontend/`。
@@ -129,7 +129,7 @@
 - **文字**：输入框自动增高（最多约 8 行后内部滚动）。草稿每 500 ms 存一次 `localStorage`（键 `cicada.capture.draft`），保存成功后清空，App 被杀掉也不丢字。桌面端 `Ctrl/⌘ + Enter` 保存；移动端回车换行，点「保存」提交。
 - **链接识别**：去掉首尾空白后整段是一个 `http(s)://` 链接时，显示「将保存为链接」提示；真正的类型判断由后端做（`POST /api/v1/records` 对纯链接自动判为 link），前端只是提示。
 - **语音**：点一下「点击录音」开始，详见 §5.1。从请求麦克风权限起，按钮区域就换成录音条：`● 00:42  [取消] [完成]`。
-- **拍照 / 文件**：`📷` 打开相机（`accept="image/*" capture="environment"`），`📎` 打开文件选择（§5.2）。选中后弹出一个底部面板，可附一段文字说明，再点「保存」。
+- **拍照 / 文件**：`📷` 打开相机（`accept="image/*" capture="environment"`），`📎` 打开文件选择，可以一次多选照片或文件（§5.2）。选中后弹出一个底部面板，可附一段文字说明，再点「保存」；多选时每个文件存成一条记录，说明加到每一条上。
 - **保存**：所有记录都先写进本机离线队列，再立即尝试上传（§5.4）。时间线顶部马上出现一条「待上传 / 上传中」的本地条目，上传成功后被服务端条目替换。
 - **时间线**：按天分组，最新在上。每条显示类型图标、时间、标题（没有标题时用正文前 40 字）、状态：
   - `pending` / `processing`：「处理中…」；
@@ -545,7 +545,7 @@ export function toUserMessage(err: unknown): string;  // 未登记的错误码�
 | 模块 | 组件 | Hook | `api.ts` 函数 | 前端模型 |
 |---|---|---|---|---|
 | `auth` | `LoginPage`、`LoginForm` | `useSession`、`useLogin`、`useLogout` | `fetchMe`、`login`、`logout` | `Session` |
-| `capture` | `CapturePage`、`CaptureComposer`、`RecordButton`、`RecordingBar`、`AttachmentSheet`、`CaptureTimeline`、`TimelineItem`、`PendingUploadItem`、`DetectedReminderCard` | `useCaptureDraft`、`useRecorder`、`useOfflineQueue`、`useCaptureTimeline`、`useRetryRecord` | `createTextRecord`、`uploadRecordFile`、`fetchRecentRecords`、`retryRecord` | `TimelineEntry`、`PendingCapture` |
+| `capture` | `CapturePage`、`CaptureComposer`、`RecordButton`、`RecordingBar`、`AttachmentSheet`、`CaptureTimeline`、`TimelineItem`、`PendingUploadItem`、`DetectedReminderCard` | `useCaptureDraft`、`useRecorder`、`useAttachments`、`useOfflineQueue`、`useCaptureTimeline`、`useRetryRecord` | `createTextRecord`、`uploadRecordFile`、`fetchRecentRecords`、`retryRecord` | `TimelineEntry`、`PendingCapture` |
 | `chat` | `ChatPage`、`ConversationDrawer`、`MessageList`、`UserMessage`、`AssistantMessage`、`MarkdownAnswer`、`CitationChip`、`CitationCard`、`ToolStatusLine`、`ApprovalCard`、`ReminderCard`、`ChatComposer`、`SuggestedQuestions` | `useConversation`、`useConversationList`、`useChatStream`、`useResolveApproval`、`useCreateConversation` | `createConversation`、`fetchConversation`、`fetchConversations`、`sendMessage`（返回事件流） | `Conversation`、`ChatMessage`、`ChatEvent`、`Citation` |
 | `reminders` | `ReminderListPage`、`ReminderDetailPage`、`ReminderEditPage`、`ReminderRow`、`SnoozeSheet`、`ReminderForm`、`RepeatPicker`、`AdvancePicker` | `useReminderList`、`useReminder`、`useSaveReminder`、`useCompleteReminder`、`useSnoozeReminder`、`useCancelReminder` | `fetchReminders`、`fetchReminder`、`createReminder`、`updateReminder`、`completeReminder`、`snoozeReminder`、`deleteReminder` | `Reminder`、`ReminderStatus`、`RepeatOption` |
 | `library` | `RecordListPage`、`RecordDetailPage`、`SearchBar`、`KindFilter`、`DateRangeFilter`、`RecordListItem`、`RecordContentView`、`TagEditor` | `useRecordFilters`（读写 URL 参数）、`useRecordSearch`、`useRecord`、`useUpdateRecord`、`useDeleteRecord` | `searchRecords`、`fetchRecord`、`updateRecord`、`deleteRecord` | `Record`、`RecordKind`、`RecordStatus`、`RecordFilters` |
@@ -677,8 +677,10 @@ interface UseRecorder {
 ### 5.2 拍照与选文件
 
 - 拍照：`<input type="file" accept="image/*" capture="environment">`。
-- 选文件：`<input type="file" accept="image/*,audio/*,application/pdf,.docx,text/plain,text/markdown,.md">`，一次一个文件。
-- 选择后先在前端检查大小：超过 50 MB 直接提示 `FILE_TOO_LARGE` 的文案，不上传。
+- 选文件：`<input type="file" accept="image/*,audio/*,application/pdf,.docx,text/plain,text/markdown,.md" multiple>`，可以多选（iPhone 上从「照片图库」一次勾选多张）。
+- 选择后先在前端检查大小：只选了一个且超过 50 MB 时直接提示 `FILE_TOO_LARGE` 的文案；多选时跳过超过 50 MB 的，提示跳过了几个。
+- 一次最多保留 20 个，多出的提示后丢弃（每个文件都会单独做一次识别）。
+- 多选时面板显示缩略图网格，每张右上角可以移除；说明是共用的。点「保存」后按选择顺序逐个压缩、写进离线队列（§5.4），每个文件一条记录、各自的幂等键，按钮显示「正在保存 2/5…」。中途写入失败（如本机空间不足）就停下，没保存的留在面板里，可以再点保存。后端接口不变，仍是一次上传一个文件。
 - 类型只做粗筛，真正的识别和拒绝由后端按文件头完成（`UNSUPPORTED_MEDIA_TYPE`）。
 
 ### 5.3 图片压缩

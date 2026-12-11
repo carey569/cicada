@@ -13,14 +13,15 @@ export interface CaptureComposerProps {
   recorder: UseRecorder;
   onRecordDone: () => void;
   onRecordCancel: () => void;
-  onFileChosen: (file: File) => void;
+  /** 选中的照片或文件（选文件时可以多选） */
+  onFilesChosen: (files: File[]) => void;
 }
 
 const MIN_ROWS = 3;
 const MAX_ROWS = 8;
 const FILE_ACCEPT = 'image/*,audio/*,application/pdf,.docx,text/plain,text/markdown,.md';
 
-/** 「记」页输入区：自动增高的输入框、链接提示、点击录音、拍照、选文件、保存。 */
+/** 「记」页输入区：自动增高的输入框、链接提示、点击录音、拍照、选文件（可多选）、保存。 */
 export function CaptureComposer({
   text,
   onTextChange,
@@ -28,7 +29,7 @@ export function CaptureComposer({
   recorder,
   onRecordDone,
   onRecordCancel,
-  onFileChosen,
+  onFilesChosen,
 }: CaptureComposerProps) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -47,11 +48,11 @@ export function CaptureComposer({
     }
   };
 
-  const handleFile = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.target.files?.[0];
-    // 清空，选同一个文件也能再次触发
+  const handleFiles = (event: ChangeEvent<HTMLInputElement>): void => {
+    const files = Array.from(event.target.files ?? []);
+    // 先取出文件再清空，选同一个文件也能再次触发
     event.target.value = '';
-    if (file) onFileChosen(file);
+    if (files.length > 0) onFilesChosen(files);
   };
 
   let notice: string | undefined;
@@ -121,7 +122,7 @@ export function CaptureComposer({
         type="file"
         accept="image/*"
         capture="environment"
-        onChange={handleFile}
+        onChange={handleFiles}
         className="hidden"
         tabIndex={-1}
         aria-hidden="true"
@@ -130,7 +131,8 @@ export function CaptureComposer({
         ref={fileRef}
         type="file"
         accept={FILE_ACCEPT}
-        onChange={handleFile}
+        multiple
+        onChange={handleFiles}
         className="hidden"
         tabIndex={-1}
         aria-hidden="true"

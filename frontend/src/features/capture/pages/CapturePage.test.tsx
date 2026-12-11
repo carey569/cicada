@@ -131,6 +131,58 @@ describe('CapturePage', () => {
     expect(retried).toBe(true);
   });
 
+  it('选文件时可以一次选多张照片：去掉选错的，每张存成一条记录并带上说明', async () => {
+    const user = userEvent.setup();
+    // jsdom 没有 createObjectURL / revokeObjectURL
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: (file: File) => `blob:${file.name}`,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => undefined });
+    const uploads: { name: string | undefined; caption: unknown }[] = [];
+    server.use(
+      http.get('*/api/v1/records', () => ok({ items: [], total: 0, page: 1, pageSize: 20 })),
+      http.post('*/api/v1/records/files', async ({ request }) => {
+        const form = await request.formData();
+        const file = form.get('file');
+        // MSW 解析出的是 Node 的 File，不是 jsdom 的 File，不能用 instanceof
+        uploads.push({
+          name: typeof file === 'string' ? undefined : file?.name,
+          caption: form.get('caption'),
+        });
+        return ok(recordDto({ id: String(100 + uploads.length), kind: 'image' }), 201);
+      }),
+    );
+    const { container } = renderRoutes([{ path: '/', element: <CaptureWithSync /> }], '/');
+    const picker = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])');
+    if (!picker) throw new Error('找不到选文件的 input');
+    expect(picker).toHaveAttribute('multiple');
+
+    const photos = ['a.jpg', 'b.jpg', 'c.jpg'].map(
+      (name) => new File(['x'], name, { type: 'image/jpeg' }),
+    );
+    await user.upload(picker, photos);
+
+    const sheet = await screen.findByRole('dialog', { name: '保存附件（3 个）' });
+    expect(within(sheet).getAllByRole('img')).toHaveLength(3);
+    await user.click(within(sheet).getByRole('button', { name: '移除第 2 个' }));
+    expect(screen.getByRole('dialog', { name: '保存附件（2 个）' })).toBeInTheDocument();
+    expect(
+      within(sheet).getByText('每个文件存成一条记录，说明会加到每一条上。'),
+    ).toBeInTheDocument();
+
+    await user.type(within(sheet).getByLabelText('加一段说明（可选）'), '出差发票');
+    await user.click(within(sheet).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(uploads).toEqual([
+        { name: 'a.jpg', caption: '出差发票' },
+        { name: 'c.jpg', caption: '出差发票' },
+      ]),
+    );
+  });
+
   it('输入内容是单个链接时提示「将保存为链接」', async () => {
     const user = userEvent.setup();
     server.use(
