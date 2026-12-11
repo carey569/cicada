@@ -13,6 +13,8 @@ export interface PendingCapture {
   blob?: Blob | undefined;
   fileName?: string | undefined;
   mime?: string | undefined;
+  /** 照片的拍摄时间（RFC 3339，压缩前从 EXIF 读出）；不是照片或读不出时为空 */
+  takenAt?: string | undefined;
   /** 本机记录时间（RFC 3339） */
   capturedAt: string;
   status: 'pending' | 'uploading' | 'failed';
@@ -24,7 +26,14 @@ export interface PendingCapture {
 
 export type NewCapture =
   | { kind: 'text'; text: string }
-  | { kind: 'file'; blob: Blob; fileName: string; mime: string; text?: string | undefined };
+  | {
+      kind: 'file';
+      blob: Blob;
+      fileName: string;
+      mime: string;
+      text?: string | undefined;
+      takenAt?: string | undefined;
+    };
 
 /** 选中、还没保存的附件（保存附件面板里的一项） */
 export interface SelectedAttachment {

@@ -66,7 +66,11 @@ async def test_create_text_record_response_shape(settings: Settings, database: D
             "capturedAt",
             "createdAt",
             "processedAt",
+            "takenAt",
+            "album",
         }
+        assert data["takenAt"] is None
+        assert data["album"] is None
         assert isinstance(data["id"], str)
         assert data["status"] == "pending"
         assert data["origin"] == "capture"

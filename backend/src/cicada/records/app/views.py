@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..domain.model import (
+    AlbumRef,
     ProcessingStatus,
     Record,
     RecordError,
@@ -85,6 +86,10 @@ class RecordView:
     captured_at: datetime
     created_at: datetime | None
     processed_at: datetime | None
+    taken_at: datetime | None = None
+    """拍摄时间（照片 EXIF）。"""
+    album: AlbumRef | None = None
+    """所在相册。"""
 
 
 @dataclass(frozen=True)
@@ -290,6 +295,8 @@ def to_record_view(
         captured_at=record.captured_at,
         created_at=record.created_at,
         processed_at=record.processed_at,
+        taken_at=record.taken_at,
+        album=record.album,
     )
 
 

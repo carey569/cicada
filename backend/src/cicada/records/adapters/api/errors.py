@@ -9,14 +9,18 @@ from cicada.platform.files import FileTooLargeError as PlatformFileTooLargeError
 from cicada.platform.files import UnsupportedMediaTypeError as PlatformUnsupportedMediaTypeError
 from cicada.records.app.errors import ReminderRejectedError
 from cicada.records.domain.errors import (
+    AlbumNotFoundError,
+    AlbumPhotoNotFoundError,
     FileTooLargeError,
     IdempotencyConflictError,
+    InvalidAlbumError,
     InvalidRecordError,
     RecordContentImmutableError,
     RecordFileMissingError,
     RecordNotFoundError,
     RecordNotRetryableError,
     ReminderSuggestionNotFoundError,
+    ThumbnailUnavailableError,
     UnsupportedMediaTypeError,
 )
 
@@ -33,4 +37,8 @@ ERROR_CODES: dict[type[Exception], tuple[int, str]] = {
     RecordFileMissingError: (404, "RECORD_FILE_MISSING"),
     ReminderSuggestionNotFoundError: (404, "NOT_FOUND"),
     ReminderRejectedError: (400, "INVALID_ARGUMENT"),
+    AlbumNotFoundError: (404, "ALBUM_NOT_FOUND"),
+    AlbumPhotoNotFoundError: (404, "ALBUM_PHOTO_NOT_FOUND"),
+    InvalidAlbumError: (400, "INVALID_ARGUMENT"),
+    ThumbnailUnavailableError: (404, "THUMBNAIL_UNAVAILABLE"),
 }

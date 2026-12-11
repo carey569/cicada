@@ -15,6 +15,7 @@ import {
   RECORD_KIND_LABELS,
   RECORD_STATUS_LABELS,
   WARNING_MESSAGES,
+  albumPath,
   canRetry,
   type RecordDetail,
 } from '../model';
@@ -56,6 +57,17 @@ export function RecordDetailBody({ record }: RecordDetailBodyProps) {
         {RECORD_KIND_LABELS[record.kind]} · {formatDateTime(record.capturedAt)} ·{' '}
         {RECORD_STATUS_LABELS[record.status]}
       </p>
+      {(record.takenAt !== undefined || record.album !== undefined) && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+          {record.takenAt !== undefined && <span>拍摄于 {formatDateTime(record.takenAt)}</span>}
+          {record.album !== undefined && (
+            <Link to={albumPath(record.album.id)} className="flex items-center gap-1 text-primary">
+              <Icon name="image" className="size-4" />
+              相册：{record.album.title}
+            </Link>
+          )}
+        </p>
+      )}
       <TagEditor
         tags={record.tags}
         isSaving={update.isPending}

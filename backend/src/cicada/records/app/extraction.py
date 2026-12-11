@@ -44,14 +44,27 @@ class Extraction:
     attach_file_ids: tuple[int, ...] = ()
 
 
+_OCR_HEADING = "【图片文字】"
+_DESCRIPTION_HEADING = "【画面描述】"
+
+
 def format_image_content(reading: ImageReading) -> str:
     """图片识别结果 → 正文：先图片文字，再画面描述；没有文字时省略第一段。"""
     parts: list[str] = []
     if reading.ocr_text.strip():
-        parts.append(f"【图片文字】\n{reading.ocr_text.strip()}")
+        parts.append(f"{_OCR_HEADING}\n{reading.ocr_text.strip()}")
     if reading.description.strip():
-        parts.append(f"【画面描述】\n{reading.description.strip()}")
+        parts.append(f"{_DESCRIPTION_HEADING}\n{reading.description.strip()}")
     return "\n\n".join(parts)
+
+
+def parse_image_content(content: str) -> tuple[str, str]:
+    """``format_image_content`` 的反向：正文 → (图片文字, 画面描述)；没有对应段时为空串。"""
+    head, found, tail = content.partition(_DESCRIPTION_HEADING)
+    description = tail.strip() if found else ""
+    head = head.strip()
+    ocr_text = head[len(_OCR_HEADING) :].strip() if head.startswith(_OCR_HEADING) else ""
+    return ocr_text, description
 
 
 def _visible_chars(text: str) -> int:

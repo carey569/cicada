@@ -11,8 +11,17 @@ from pathlib import Path
 from typing import Literal, Protocol, Self
 from zoneinfo import ZoneInfo
 
+from ..domain.albums import (
+    Album,
+    AlbumId,
+    AlbumPhoto,
+    PhotoForPlanning,
+    PhotoState,
+    ProposedAlbum,
+)
 from ..domain.chunking import Chunk
 from ..domain.model import (
+    AlbumRef,
     FileId,
     ProcessingStatus,
     Record,
@@ -67,6 +76,8 @@ class ChunkForReindex:
     title: str | None
     tags: tuple[str, ...]
     summary: str | None
+    album: AlbumRef | None = None
+    """所在相册（标签分词里带上相册名和摘要）。"""
 
 
 @dataclass(frozen=True)
@@ -187,6 +198,104 @@ class RecordRepository(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class CandidateAlbum:
+    """交给模型的候选相册：新照片可以加进去。"""
+
+    id: AlbumId
+    title: str
+    summary: str
+    started_at: datetime
+    ended_at: datetime
+    photo_count: int
+    sample_titles: tuple[str, ...]
+    """前几张照片的标题。"""
+
+
+class AlbumRepository(Protocol):
+    """``albums``、``album_photos`` 两张表（照片相册设计 §3）。只读写未删除的记录对应的照片。"""
+
+    async def unregistered_images(self, limit: int) -> list[Record]:
+        """还没有 ``album_photos`` 行、已加工完成、未删除的图片记录，按记下时间升序。"""
+        ...
+
+    async def register(self, record_id: RecordId, shot_at: datetime, dhash: int | None) -> None:
+        """登记一张新照片（``state = new``）；已经登记过的不变。"""
+        ...
+
+    async def open_photos(
+        self,
+        state: PhotoState,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[PhotoForPlanning]:
+        """某个状态（``new`` 或 ``loose``）的照片，可按 ``shot_at`` 范围过滤，按时间升序。"""
+        ...
+
+    async def candidate_albums(
+        self, since: datetime, until: datetime, limit: int
+    ) -> list[CandidateAlbum]:
+        """时间范围和 ``[since, until]`` 有重叠的相册，按结束时间倒序。"""
+        ...
+
+    async def get(self, album_id: AlbumId, *, for_update: bool = False) -> Album:
+        """按 ID 取。
+
+        Raises:
+            AlbumNotFoundError: 不存在。
+        """
+        ...
+
+    async def add(self, album: Album) -> Album:
+        """插入并返回带 ID 的相册。"""
+        ...
+
+    async def save(self, album: Album) -> None:
+        """保存标题、摘要、时间范围（``updated_at`` 由仓储写入）。"""
+        ...
+
+    async def delete(self, album_id: AlbumId) -> None:
+        """删除相册（调用前照片都已经移出）。"""
+        ...
+
+    async def assign(self, album_id: AlbumId, record_ids: Sequence[RecordId]) -> list[RecordId]:
+        """把 ``new`` / ``loose`` 的照片放进相册；返回实际放进去的（其它状态的不动）。"""
+        ...
+
+    async def mark_loose(self, record_ids: Sequence[RecordId]) -> None:
+        """``new`` / ``loose`` 的照片改为 ``loose``（模型看过，没归组）。"""
+        ...
+
+    async def exclude(self, record_ids: Sequence[RecordId]) -> None:
+        """改为 ``excluded``，移出相册，清掉重复标记（用户移出、解散）。"""
+        ...
+
+    async def set_duplicates(self, duplicates: Mapping[RecordId, RecordId | None]) -> None:
+        """写回重复标记。"""
+        ...
+
+    async def photo(self, record_id: RecordId) -> AlbumPhoto | None:
+        """一张照片的整理信息；没登记或记录已删除时为 None。"""
+        ...
+
+    async def members(self, album_id: AlbumId) -> list[AlbumPhoto]:
+        """相册里的照片（未删除的记录），按拍摄时间升序，带记录标题。"""
+        ...
+
+    async def empty_albums(self) -> list[AlbumId]:
+        """没有任何未删除照片的相册。"""
+        ...
+
+    async def list_page(self, page: int, page_size: int) -> tuple[list[Album], int]:
+        """按结束时间倒序分页，返回这一页和总数。"""
+        ...
+
+    async def organizing(self) -> bool:
+        """整理任务是否在排队或执行。"""
+        ...
+
+
 class JobQueue(Protocol):
     """任务队列（与记录写在同一个事务里）。"""
 
@@ -224,6 +333,11 @@ class UnitOfWork(Protocol):
     @property
     def records(self) -> RecordRepository:
         """记录仓储。"""
+        ...
+
+    @property
+    def albums(self) -> AlbumRepository:
+        """相册仓储。"""
         ...
 
     @property
@@ -711,6 +825,60 @@ class ReminderLookup(Protocol):
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# 照片相册
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PhotoInspection:
+    """从原文件读出的信息。"""
+
+    dhash: int | None
+    """64 位差值哈希（有符号，能直接存 bigint）；图片打不开时为 None。"""
+    taken_at: datetime | None
+    """EXIF 里的拍摄时间（带时区）；没有时为 None。"""
+
+
+class PhotoInspector(Protocol):
+    """算 dHash、读 EXIF 拍摄时间（不读 GPS）。"""
+
+    async def inspect(self, data: bytes, *, zone: ZoneInfo) -> PhotoInspection:
+        """检查一张图片；EXIF 没写时区时按 ``zone`` 解释。不抛异常，读不出的项为 None。"""
+        ...
+
+
+class ThumbnailMaker(Protocol):
+    """缩略图（长边 480 像素的 JPEG，按文件缓存）。"""
+
+    async def thumbnail(self, file_id: FileId) -> Path | None:
+        """返回缩略图路径，没有就先生成；原文件丢失或打不开时返回 None。"""
+        ...
+
+
+@dataclass(frozen=True)
+class PlanningRequest:
+    """一批照片的分组请求。"""
+
+    sessions: tuple[tuple[PhotoForPlanning, ...], ...]
+    """按时间切好的段。"""
+    albums: tuple[CandidateAlbum, ...]
+    timezone: str
+
+
+class AlbumPlanner(Protocol):
+    """让模型把一批照片按「同一件事」分组（``reflect`` 角色）。"""
+
+    async def plan(self, req: PlanningRequest) -> list[ProposedAlbum]:
+        """分组（未校验）。
+
+        Raises:
+            TransientProcessingError: 服务暂时不可用。
+            PermanentProcessingError: 输出两次都不合格、模型拒绝回答。
+        """
+        ...
+
+
 class UserContext(Protocol):
     """用户偏好（``settings`` 表里的 ``user.timezone``）。"""
 
@@ -730,6 +898,9 @@ class Clock(Protocol):
 SUBJECT_TYPE = "record"
 PROCESS_JOB = "records.process"
 REINDEX_JOB = "records.reindex"
+ORGANIZE_ALBUMS_JOB = "records.organize_albums"
+ORGANIZE_ALBUMS_DEDUPE_KEY = "organize"
+ALBUM_SUBJECT_TYPE = "album"
 
 
 def process_dedupe_key(record_id: RecordId) -> str:

@@ -4,6 +4,8 @@ import { LoginPage } from '../features/auth';
 import { RequireAuth } from './guards';
 import { AppLayout } from './layouts/AppLayout';
 import {
+  AlbumDetailPage,
+  AlbumListPage,
   CapturePage,
   ChatPage,
   RecordDetailPage,
@@ -40,6 +42,8 @@ export const routes: RouteObject[] = [
       { path: 'reminders/:reminderId', element: <ReminderDetailPage />, errorElement },
       { path: 'reminders/:reminderId/edit', element: <ReminderEditPage />, errorElement },
       { path: 'library', element: <RecordListPage />, errorElement },
+      { path: 'library/albums', element: <AlbumListPage />, errorElement },
+      { path: 'library/albums/:albumId', element: <AlbumDetailPage />, errorElement },
       { path: 'library/:recordId', element: <RecordDetailPage />, errorElement },
       { path: 'settings', element: <SettingsPage />, errorElement },
       { path: '*', element: <NotFoundPage /> },

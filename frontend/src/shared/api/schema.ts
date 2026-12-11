@@ -354,6 +354,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/records/{record_id}/thumbnail': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 图片的缩略图（长边 480 像素的 JPEG；出错时返回统一响应体） */
+    get: operations['download_thumbnail_api_v1_records__record_id__thumbnail_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/records/{record_id}/reminder-suggestions/{suggestion_id}/accept': {
     parameters: {
       query?: never;
@@ -366,6 +383,76 @@ export interface paths {
     /** 采纳一条提醒建议（创建提醒并标记已采纳） */
     post: operations['accept_suggestion_api_v1_records__record_id__reminder_suggestions__suggestion_id__accept_post'];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/albums': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 相册列表 */
+    get: operations['list_albums_api_v1_albums_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/albums/organize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 现在整理照片（入队整理任务） */
+    post: operations['organize_api_v1_albums_organize_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/albums/{album_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 相册详情 */
+    get: operations['get_album_api_v1_albums__album_id__get'];
+    put?: never;
+    post?: never;
+    /** 解散相册（照片留在库里，以后不再自动归组） */
+    delete: operations['dissolve_album_api_v1_albums__album_id__delete'];
+    options?: never;
+    head?: never;
+    /** 相册改名 */
+    patch: operations['rename_album_api_v1_albums__album_id__patch'];
+    trace?: never;
+  };
+  '/api/v1/albums/{album_id}/photos/{record_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** 把一张照片移出相册（以后不再自动归组） */
+    delete: operations['remove_photo_api_v1_albums__album_id__photos__record_id__delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -506,6 +593,166 @@ export interface components {
   schemas: {
     /** @description 提前提醒，每一次计划时间之前各提醒一次，如 ["P30D", "P7D"] */
     Advance: components['schemas']['Duration'][];
+    /**
+     * AlbumDetailOut
+     * @description 相册详情。
+     */
+    AlbumDetailOut: {
+      /** Id */
+      id: string;
+      /** Title */
+      title: string;
+      /** Summary */
+      summary: string;
+      /**
+       * Titlebyuser
+       * @description 用户改过名（自动整理不再改标题）
+       */
+      titleByUser: boolean;
+      /**
+       * Startedat
+       * Format: date-time
+       */
+      startedAt: string;
+      /**
+       * Endedat
+       * Format: date-time
+       */
+      endedAt: string;
+      /**
+       * Photos
+       * @description 按拍摄时间正序
+       */
+      photos: components['schemas']['AlbumPhotoOut'][];
+    };
+    /**
+     * AlbumLinkOut
+     * @description 记录所在的相册。
+     */
+    AlbumLinkOut: {
+      /** Id */
+      id: string;
+      /** Title */
+      title: string;
+    };
+    /**
+     * AlbumPageOut
+     * @description 一页相册。
+     */
+    AlbumPageOut: {
+      /** Items */
+      items: components['schemas']['AlbumSummaryOut'][];
+      /** Total */
+      total: number;
+      /** Page */
+      page: number;
+      /** Pagesize */
+      pageSize: number;
+      /**
+       * Organizing
+       * @description 整理任务是否在排队或执行
+       */
+      organizing: boolean;
+    };
+    /**
+     * AlbumPhotoOut
+     * @description 相册里显示的一张照片。
+     */
+    AlbumPhotoOut: {
+      /** Recordid */
+      recordId: string;
+      /** Title */
+      title: string;
+      /**
+       * Shotat
+       * Format: date-time
+       * @description 拍摄时间（没有时是记下的时间）
+       */
+      shotAt: string;
+      /**
+       * Duplicates
+       * @description 折叠在这张下面的重复照片（记录 ID）
+       */
+      duplicates: string[];
+    };
+    /**
+     * AlbumSummaryOut
+     * @description 相册列表的一项。
+     */
+    AlbumSummaryOut: {
+      /** Id */
+      id: string;
+      /** Title */
+      title: string;
+      /** Summary */
+      summary: string;
+      /**
+       * Startedat
+       * Format: date-time
+       * @description 最早一张照片的拍摄时间
+       */
+      startedAt: string;
+      /**
+       * Endedat
+       * Format: date-time
+       * @description 最晚一张
+       */
+      endedAt: string;
+      /**
+       * Photocount
+       * @description 照片数（不含折叠的重复照片）
+       */
+      photoCount: number;
+      /**
+       * Coverrecordid
+       * @description 封面：最早一张照片的记录 ID
+       */
+      coverRecordId: string | null;
+    };
+    /** ApiResponse[AlbumDetailOut] */
+    ApiResponse_AlbumDetailOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['AlbumDetailOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[AlbumPageOut] */
+    ApiResponse_AlbumPageOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['AlbumPageOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[CancelTurnOut] */
     ApiResponse_CancelTurnOut_: {
       /**
@@ -588,6 +835,28 @@ export interface components {
       message: string;
       /** @description 业务数据；失败时为 null 或错误详情 */
       data?: components['schemas']['DeleteRecordOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[DissolveAlbumOut] */
+    ApiResponse_DissolveAlbumOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['DissolveAlbumOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -679,6 +948,28 @@ export interface components {
        * @description 业务数据；失败时为 null 或错误详情
        */
       data?: null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[OrganizeOut] */
+    ApiResponse_OrganizeOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['OrganizeOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -899,6 +1190,28 @@ export interface components {
       message: string;
       /** @description 业务数据；失败时为 null 或错误详情 */
       data?: components['schemas']['ReminderOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[RemovePhotoOut] */
+    ApiResponse_RemovePhotoOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['RemovePhotoOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -1251,6 +1564,19 @@ export interface components {
        */
       remindersKept: number;
     };
+    /**
+     * DissolveAlbumOut
+     * @description 解散的结果。
+     */
+    DissolveAlbumOut: {
+      /** Id */
+      id: string;
+      /**
+       * Photos
+       * @description 移出的照片数（含重复）
+       */
+      photos: number;
+    };
     /** @description ISO 8601 时长：P30D、P1W、PT2H、PT30M（不接受年和月） */
     Duration: string;
     /**
@@ -1481,6 +1807,17 @@ export interface components {
     };
     /** @description 备注 */
     Note: string;
+    /**
+     * OrganizeOut
+     * @description 现在整理的结果。
+     */
+    OrganizeOut: {
+      /**
+       * Queued
+       * @description false 表示已经有整理任务在排队或执行
+       */
+      queued: boolean;
+    };
     /** Page[ConversationItemOut] */
     Page_ConversationItemOut_: {
       /** Items */
@@ -1678,6 +2015,13 @@ export interface components {
       /** Processedat */
       processedAt: string | null;
       /**
+       * Takenat
+       * @description 拍摄时间（照片 EXIF）；没有时为 null
+       */
+      takenAt: string | null;
+      /** @description 所在相册；不在相册里时为 null */
+      album: components['schemas']['AlbumLinkOut'] | null;
+      /**
        * Content
        * @description 从 contentOffset 开始的正文
        */
@@ -1759,6 +2103,13 @@ export interface components {
       createdAt: string | null;
       /** Processedat */
       processedAt: string | null;
+      /**
+       * Takenat
+       * @description 拍摄时间（照片 EXIF）；没有时为 null
+       */
+      takenAt: string | null;
+      /** @description 所在相册；不在相册里时为 null */
+      album: components['schemas']['AlbumLinkOut'] | null;
     };
     /**
      * RecordPageOut
@@ -2046,6 +2397,33 @@ export interface components {
       reminderId: string | null;
     };
     /**
+     * RemovePhotoOut
+     * @description 移出照片的结果。
+     */
+    RemovePhotoOut: {
+      /**
+       * Removed
+       * @description 移出的照片（含折叠在它下面的重复照片）
+       */
+      removed: string[];
+      /**
+       * Albumdeleted
+       * @description 相册空了，已删除
+       */
+      albumDeleted: boolean;
+    };
+    /**
+     * RenameAlbumIn
+     * @description 改名。
+     */
+    RenameAlbumIn: {
+      /**
+       * Title
+       * @description 新标题（1–30 字）
+       */
+      title: string;
+    };
+    /**
      * ResolveApprovalIn
      * @description 回应一条确认。
      */
@@ -2173,6 +2551,13 @@ export interface components {
       createdAt: string | null;
       /** Processedat */
       processedAt: string | null;
+      /**
+       * Takenat
+       * @description 拍摄时间（照片 EXIF）；没有时为 null
+       */
+      takenAt: string | null;
+      /** @description 所在相册；不在相册里时为 null */
+      album: components['schemas']['AlbumLinkOut'] | null;
       match: components['schemas']['MatchOut'];
     };
     /**
@@ -3321,6 +3706,11 @@ export interface operations {
            * @description 用户记下的时间（可选，带时区）
            */
           capturedAt?: string;
+          /**
+           * Format: date-time
+           * @description 照片的拍摄时间（可选，带时区；前端从 EXIF 读出）
+           */
+          takenAt?: string;
         };
       };
     };
@@ -3512,6 +3902,36 @@ export interface operations {
       };
     };
   };
+  download_thumbnail_api_v1_records__record_id__thumbnail_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 记录 ID */
+        record_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   accept_suggestion_api_v1_records__record_id__reminder_suggestions__suggestion_id__accept_post: {
     parameters: {
       query?: never;
@@ -3533,6 +3953,194 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApiResponse_RecordOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_albums_api_v1_albums_get: {
+    parameters: {
+      query?: {
+        /** @description 页码，从 1 开始 */
+        page?: number;
+        /** @description 每页条数，最大 100 */
+        pageSize?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_AlbumPageOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  organize_api_v1_albums_organize_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_OrganizeOut_'];
+        };
+      };
+    };
+  };
+  get_album_api_v1_albums__album_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 相册 ID */
+        album_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_AlbumDetailOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  dissolve_album_api_v1_albums__album_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 相册 ID */
+        album_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_DissolveAlbumOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rename_album_api_v1_albums__album_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 相册 ID */
+        album_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RenameAlbumIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_AlbumDetailOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  remove_photo_api_v1_albums__album_id__photos__record_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 相册 ID */
+        album_id: number;
+        /** @description 记录 ID */
+        record_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_RemovePhotoOut_'];
         };
       };
       /** @description Validation Error */

@@ -23,6 +23,8 @@ export function recordDto(overrides: Partial<RecordDto> & Pick<RecordDto, 'id'>)
     capturedAt: new Date().toISOString(),
     createdAt: new Date().toISOString(),
     processedAt: null,
+    takenAt: null,
+    album: null,
     ...overrides,
   };
 }

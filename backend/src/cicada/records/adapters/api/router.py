@@ -3,13 +3,14 @@
 | 接口 | 说明 |
 |---|---|
 | ``POST /records`` | 新建文字或链接记录；``Idempotency-Key`` 重放返回 200 + ``Idempotent-Replayed: true`` |
-| ``POST /records/files`` | multipart 上传语音 / 图片 / 文件（``file``、``caption``、``capturedAt``） |
+| ``POST /records/files`` | multipart 上传语音 / 图片 / 文件（``file``、``caption``、``capturedAt``、``takenAt``） |
 | ``GET /records`` | 列表；带 ``q`` 时混合检索 |
 | ``GET /records/{record_id}`` | 详情（正文分段） |
 | ``PATCH /records/{record_id}`` | 改标题、标签 |
 | ``DELETE /records/{record_id}`` | 软删除（一并取消还没触发的提醒） |
 | ``POST /records/{record_id}/retry`` | 重试加工 |
 | ``GET /records/{record_id}/file`` | 下载原文件（不套统一响应体） |
+| ``GET /records/{record_id}/thumbnail`` | 图片的缩略图（长边 480 像素，不套统一响应体） |
 | ``POST /records/{record_id}/reminder-suggestions/{suggestion_id}/accept`` | 采纳提醒建议 |
 """
 
@@ -30,6 +31,7 @@ from cicada.records.app.capture_text import CaptureText, CaptureTextCommand
 from cicada.records.app.delete_record import DeleteRecord
 from cicada.records.app.get_record import GetRecord, GetRecordQuery
 from cicada.records.app.get_record_file import GetRecordFile
+from cicada.records.app.get_thumbnail import GetRecordThumbnail
 from cicada.records.app.list_records import ListRecords
 from cicada.records.app.ports import RecordListQuery
 from cicada.records.app.retry_processing import RetryProcessing
@@ -76,6 +78,11 @@ UPLOAD_OPENAPI: dict[str, Any] = {
                             "format": "date-time",
                             "description": "用户记下的时间（可选，带时区）",
                         },
+                        "takenAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "照片的拍摄时间（可选，带时区；前端从 EXIF 读出）",
+                        },
                     },
                 }
             }
@@ -97,6 +104,7 @@ class RecordsRoutes:
     delete: DeleteRecord
     retry: RetryProcessing
     get_file: GetRecordFile
+    get_thumbnail: GetRecordThumbnail
     accept_suggestion: AcceptReminderSuggestion
     max_upload_bytes: int
 
@@ -116,6 +124,20 @@ def _created(record: RecordOut, replayed: bool) -> JSONResponse:
 async def _chunks(upload: StarletteUploadFile) -> AsyncIterator[bytes]:
     while chunk := await upload.read(UPLOAD_CHUNK):
         yield chunk
+
+
+THUMBNAIL_CACHE_CONTROL = "private, max-age=604800"
+"""缩略图可以让浏览器缓存一周：记录的原文件不会变。"""
+
+
+def _form_time(value: object, field: str) -> datetime | None:
+    raw = _form_text(value, field)
+    if not raw:
+        return None
+    try:
+        return _AWARE.validate_python(raw)
+    except ValidationError as err:
+        raise _invalid(f"body.{field}", "必须是带时区的 RFC 3339 时间") from err
 
 
 def _form_text(value: object, field: str) -> str | None:
@@ -166,13 +188,8 @@ def build_router(routes: RecordsRoutes) -> APIRouter:
             if not isinstance(upload, StarletteUploadFile):
                 raise _invalid("body.file", "缺少文件")
             caption = _form_text(form.get("caption"), "caption") or ""
-            raw_time = _form_text(form.get("capturedAt"), "capturedAt")
-            captured_at: datetime | None = None
-            if raw_time:
-                try:
-                    captured_at = _AWARE.validate_python(raw_time)
-                except ValidationError as err:
-                    raise _invalid("body.capturedAt", "必须是带时区的 RFC 3339 时间") from err
+            captured_at = _form_time(form.get("capturedAt"), "capturedAt")
+            taken_at = _form_time(form.get("takenAt"), "takenAt")
             result = await routes.upload(
                 UploadFileCommand(
                     stream=_chunks(upload),
@@ -180,6 +197,7 @@ def build_router(routes: RecordsRoutes) -> APIRouter:
                     caption=caption,
                     captured_at=captured_at,
                     idempotency_key=key,
+                    taken_at=taken_at,
                 )
             )
         return _created(RecordOut.from_view(result.record), result.replayed)
@@ -287,6 +305,19 @@ def build_router(routes: RecordsRoutes) -> APIRouter:
     async def download_file(record_id: RecordIdPath) -> FileResponse:
         found = await routes.get_file(record_id)
         return file_download_response(found.path, mime=found.mime, filename=found.name)
+
+    @router.get(
+        "/{record_id}/thumbnail",
+        summary="图片的缩略图（长边 480 像素的 JPEG；出错时返回统一响应体）",
+        response_class=FileResponse,
+    )
+    async def download_thumbnail(record_id: RecordIdPath) -> FileResponse:
+        path = await routes.get_thumbnail(record_id)
+        response = file_download_response(
+            path, mime="image/jpeg", filename=f"thumbnail-{record_id}.jpg"
+        )
+        response.headers["Cache-Control"] = THUMBNAIL_CACHE_CONTROL
+        return response
 
     @router.post(
         "/{record_id}/reminder-suggestions/{suggestion_id}/accept",

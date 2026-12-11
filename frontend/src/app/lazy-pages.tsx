@@ -22,6 +22,12 @@ export const RecordListPage = lazy(() =>
 export const RecordDetailPage = lazy(() =>
   import('../features/library').then((m) => ({ default: m.RecordDetailPage })),
 );
+export const AlbumListPage = lazy(() =>
+  import('../features/library').then((m) => ({ default: m.AlbumListPage })),
+);
+export const AlbumDetailPage = lazy(() =>
+  import('../features/library').then((m) => ({ default: m.AlbumDetailPage })),
+);
 export const SettingsPage = lazy(() =>
   import('../features/settings').then((m) => ({ default: m.SettingsPage })),
 );

@@ -142,6 +142,43 @@ class FileInfo:
     size: int
 
 
+ALBUM_META_KEY = "album"
+"""``meta`` 里记录所在相册的键（照片相册设计 §3）。"""
+
+
+@dataclass(frozen=True)
+class AlbumRef:
+    """记录所在的相册（存在记录的 ``meta.album`` 里，用于检索标签和详情页）。"""
+
+    id: int
+    title: str
+    summary: str = ""
+
+    def to_meta(self) -> dict[str, object]:
+        """写进 ``meta.album`` 的内容。"""
+        return {"id": self.id, "title": self.title, "summary": self.summary}
+
+    @classmethod
+    def from_meta(cls, value: object) -> "AlbumRef | None":
+        """从 ``meta.album`` 读出；格式不对时返回 None。"""
+        if not isinstance(value, dict):
+            return None
+        album_id, title, summary = value.get("id"), value.get("title"), value.get("summary", "")
+        if not isinstance(album_id, int) or not isinstance(title, str):
+            return None
+        return cls(album_id, title, summary if isinstance(summary, str) else "")
+
+
+def search_labels(
+    title: str | None, tags: Iterable[str], summary: str | None, album: AlbumRef | None
+) -> str:
+    """第 0 块的标签文本（A 权重分词）：标题、标签、摘要，以及所在相册的名字和摘要。"""
+    parts = [title, *tags, summary]
+    if album is not None:
+        parts += [album.title, album.summary]
+    return " ".join(p for p in parts if p)
+
+
 @dataclass(frozen=True)
 class ReminderIntent:
     """加工时识别出的提醒意图（已经过用例层校验）。"""
@@ -310,6 +347,8 @@ class Record:
     file_id: FileId | None
     captured_at: datetime
     file: FileInfo | None = None
+    taken_at: datetime | None = None
+    """拍摄时间（照片 EXIF）；和记下时间一样不可改，只在为空时由整理任务从原文件补上。"""
     status: ProcessingStatus = ProcessingStatus.PENDING
     content: str | None = None
     content_source: ContentSource | None = None
@@ -378,17 +417,22 @@ class Record:
         origin: RecordOrigin = RecordOrigin.CAPTURE,
         idempotency_key: str | None = None,
         duplicate_of: RecordId | None = None,
+        taken_at: datetime | None = None,
     ) -> "Record":
-        """文件记录：按真实类型决定是语音、图片还是文件。"""
+        """文件记录：按真实类型决定是语音、图片还是文件；拍摄时间只对图片有意义。"""
+        kind = kind_for_mime(file.mime)
         record = cls(
             id=None,
-            kind=kind_for_mime(file.mime),
+            kind=kind,
             origin=origin,
             raw_text=caption.strip(),
             source_url=None,
             file_id=file_id,
             captured_at=_require_aware(captured_at, "capturedAt"),
             file=file,
+            taken_at=_require_aware(taken_at, "takenAt")
+            if taken_at is not None and kind is RecordKind.IMAGE
+            else None,
             idempotency_key=idempotency_key,
         )
         if duplicate_of is not None:
@@ -447,6 +491,15 @@ class Record:
         if self.source_url:
             return self.source_url[:MAX_TITLE_CHARS]
         return "记录"
+
+    @property
+    def album(self) -> AlbumRef | None:
+        """所在相册（来自 ``meta.album``）。"""
+        return AlbumRef.from_meta(self.meta.get(ALBUM_META_KEY))
+
+    def search_labels(self) -> str:
+        """第 0 块的标签文本：标题、标签、摘要和所在相册（见 ``search_labels``）。"""
+        return search_labels(self.title, self.tags, self.summary, self.album)
 
     def known_reminder_ids(self) -> list[int]:
         """由这条记录创建的全部提醒 ID（自动创建的和采纳建议创建的）。"""
@@ -643,6 +696,27 @@ class Record:
             self.tags_by_user = True
             changed.append("tags")
         return changed
+
+    def fill_taken_at(self, taken_at: datetime) -> bool:
+        """整理照片时从原文件 EXIF 补上拍摄时间：只对图片、只在为空时生效。返回是否改了。
+
+        Raises:
+            InvalidRecordError: 时间没带时区。
+        """
+        if self.kind is not RecordKind.IMAGE or self.taken_at is not None:
+            return False
+        self.taken_at = _require_aware(taken_at, "takenAt")
+        return True
+
+    def assign_album(self, album: AlbumRef | None) -> bool:
+        """更新所在相册（None 表示不在任何相册里）。返回是否有变化（调用方据此重算标签分词）。"""
+        if album == self.album:
+            return False
+        if album is None:
+            self.meta.pop(ALBUM_META_KEY, None)
+        else:
+            self.meta[ALBUM_META_KEY] = album.to_meta()
+        return True
 
     def accept_suggestion(self, suggestion_id: str, reminder_id: int) -> None:
         """用户采纳了一条提醒建议，记下创建出的提醒 ID。"""

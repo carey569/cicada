@@ -5,6 +5,8 @@ import { config } from '../../shared/config';
 import { dateToRfc3339 } from '../../shared/lib/format-date';
 import {
   RECORD_KIND_LABELS,
+  type AlbumDetail,
+  type AlbumPage,
   type RecordDetail,
   type RecordFilters,
   type RecordItem,
@@ -18,6 +20,12 @@ type SearchPageDto = components['schemas']['SearchPageOut'];
 type RecordDetailDto = components['schemas']['RecordDetailOut'];
 type UpdateRecordRequest = components['schemas']['UpdateRecordIn'];
 type DeleteRecordDto = components['schemas']['DeleteRecordOut'];
+type AlbumPageDto = components['schemas']['AlbumPageOut'];
+type AlbumDetailDto = components['schemas']['AlbumDetailOut'];
+type OrganizeDto = components['schemas']['OrganizeOut'];
+type RemovePhotoDto = components['schemas']['RemovePhotoOut'];
+type DissolveAlbumDto = components['schemas']['DissolveAlbumOut'];
+type RenameAlbumRequest = components['schemas']['RenameAlbumIn'];
 
 export const PAGE_SIZE = 20;
 const TITLE_FALLBACK_CHARS = 40;
@@ -25,6 +33,11 @@ const TITLE_FALLBACK_CHARS = 40;
 /** 原文件地址：同源部署时就是后端给的相对路径；前后端不同源时补上基础地址。 */
 function absoluteFileUrl(url: string): string {
   return url.startsWith('/') ? `${config.apiBaseUrl}${url}` : url;
+}
+
+/** 图片记录的缩略图（长边 480 像素，浏览器缓存一周）。 */
+function thumbnailUrl(recordId: string): string {
+  return absoluteFileUrl(`/api/v1/records/${encodeURIComponent(recordId)}/thumbnail`);
 }
 
 function fallbackTitle(dto: RecordDto): string {
@@ -76,6 +89,8 @@ export function toRecordItem(dto: RecordDto | SearchItemDto): RecordItem {
       accepted: s.accepted,
     })),
     capturedAt: new Date(dto.capturedAt),
+    takenAt: optionalDate(dto.takenAt),
+    album: dto.album ? { id: dto.album.id, title: dto.album.title } : undefined,
     match:
       'match' in dto ? { snippet: dto.match.snippet, highlights: dto.match.highlights } : undefined,
   };
@@ -173,4 +188,86 @@ export async function retryRecord(id: string): Promise<RecordItem> {
     method: 'POST',
   });
   return toRecordItem(dto);
+}
+
+/** GET /api/v1/albums：相册列表，按结束时间倒序。 */
+export async function fetchAlbums(page: number, signal?: AbortSignal): Promise<AlbumPage> {
+  const dto = await request<AlbumPageDto>('/api/v1/albums', {
+    query: { page, pageSize: PAGE_SIZE },
+    signal,
+  });
+  return {
+    items: dto.items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      summary: item.summary,
+      startedAt: new Date(item.startedAt),
+      endedAt: new Date(item.endedAt),
+      photoCount: item.photoCount,
+      coverUrl: item.coverRecordId === null ? undefined : thumbnailUrl(item.coverRecordId),
+    })),
+    total: dto.total,
+    page: dto.page,
+    pageSize: dto.pageSize,
+    organizing: dto.organizing,
+  };
+}
+
+function toAlbumDetail(dto: AlbumDetailDto): AlbumDetail {
+  return {
+    id: dto.id,
+    title: dto.title,
+    summary: dto.summary,
+    startedAt: new Date(dto.startedAt),
+    endedAt: new Date(dto.endedAt),
+    photos: dto.photos.map((photo) => ({
+      recordId: photo.recordId,
+      title: photo.title,
+      shotAt: new Date(photo.shotAt),
+      thumbnailUrl: thumbnailUrl(photo.recordId),
+      duplicates: photo.duplicates.map((recordId) => ({
+        recordId,
+        thumbnailUrl: thumbnailUrl(recordId),
+      })),
+    })),
+  };
+}
+
+function albumUrl(id: string): string {
+  return `/api/v1/albums/${encodeURIComponent(id)}`;
+}
+
+/** GET /api/v1/albums/{album_id}：照片按拍摄时间正序，重复的折叠在最早那张下面。 */
+export async function fetchAlbum(id: string, signal?: AbortSignal): Promise<AlbumDetail> {
+  return toAlbumDetail(await request<AlbumDetailDto>(albumUrl(id), { signal }));
+}
+
+/** PATCH /api/v1/albums/{album_id}：改名（之后自动整理不再改标题）。 */
+export async function renameAlbum(id: string, title: string): Promise<AlbumDetail> {
+  const body: RenameAlbumRequest = { title };
+  return toAlbumDetail(await request<AlbumDetailDto>(albumUrl(id), { method: 'PATCH', body }));
+}
+
+/** DELETE /api/v1/albums/{album_id}：解散，照片留在库里。 */
+export async function dissolveAlbum(id: string): Promise<{ photos: number }> {
+  const dto = await request<DissolveAlbumDto>(albumUrl(id), { method: 'DELETE' });
+  return { photos: dto.photos };
+}
+
+/** DELETE /api/v1/albums/{album_id}/photos/{record_id}：移出一张照片（连同它下面的重复照片）。 */
+export async function removeAlbumPhoto(
+  albumId: string,
+  recordId: string,
+): Promise<{ removed: string[]; albumDeleted: boolean }> {
+  const dto = await request<RemovePhotoDto>(
+    `${albumUrl(albumId)}/photos/${encodeURIComponent(recordId)}`,
+    { method: 'DELETE' },
+  );
+  return { removed: dto.removed, albumDeleted: dto.albumDeleted };
+}
+
+/** POST /api/v1/albums/organize：现在整理；已有整理任务在进行时 queued 为 false。 */
+export async function organizeAlbums(): Promise<{ queued: boolean }> {
+  const dto = await request<OrganizeDto>('/api/v1/albums/organize', { method: 'POST' });
+  return { queued: dto.queued };
 }

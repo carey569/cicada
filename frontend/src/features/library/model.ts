@@ -93,7 +93,16 @@ export interface RecordItem {
   createdReminders: CreatedReminderRef[];
   suggestions: ReminderSuggestion[];
   capturedAt: Date;
+  /** 照片的拍摄时间（EXIF） */
+  takenAt: Date | undefined;
+  /** 所在相册 */
+  album: AlbumLink | undefined;
   match: SearchMatch | undefined;
+}
+
+export interface AlbumLink {
+  id: string;
+  title: string;
 }
 
 export interface RecordDetail extends RecordItem {
@@ -143,4 +152,53 @@ export function canRetry(record: Pick<RecordItem, 'retryable'>): boolean {
 /** 记录详情页的路径（回答里的引用 [#id] 链接到这里）。 */
 export function recordPath(id: string): string {
   return `/library/${encodeURIComponent(id)}`;
+}
+
+/** 相册列表的一项 */
+export interface AlbumSummary {
+  id: string;
+  title: string;
+  summary: string;
+  startedAt: Date;
+  endedAt: Date;
+  /** 不含折叠的重复照片 */
+  photoCount: number;
+  /** 封面缩略图地址 */
+  coverUrl: string | undefined;
+}
+
+export interface AlbumPage {
+  items: AlbumSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** 整理任务在排队或执行 */
+  organizing: boolean;
+}
+
+export interface AlbumPhotoRef {
+  recordId: string;
+  thumbnailUrl: string;
+}
+
+/** 相册里显示的一张照片，和折叠在它下面的重复照片 */
+export interface AlbumPhoto extends AlbumPhotoRef {
+  title: string;
+  shotAt: Date;
+  duplicates: AlbumPhotoRef[];
+}
+
+export interface AlbumDetail {
+  id: string;
+  title: string;
+  summary: string;
+  startedAt: Date;
+  endedAt: Date;
+  photos: AlbumPhoto[];
+}
+
+export const ALBUM_TITLE_MAX_CHARS = 30;
+
+export function albumPath(id: string): string {
+  return `/library/albums/${encodeURIComponent(id)}`;
 }

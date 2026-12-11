@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ..domain.errors import InvalidRecordError
+from ..domain.model import search_labels
 from .config import RecordsConfig
 from .ports import (
     REINDEX_JOB,
@@ -98,7 +99,7 @@ class StartReindex:
 
 
 def _labels(chunk: ChunkForReindex) -> str:
-    return " ".join(p for p in (chunk.title, *chunk.tags, chunk.summary) if p)
+    return search_labels(chunk.title, chunk.tags, chunk.summary, chunk.album)
 
 
 class RunReindexBatch:

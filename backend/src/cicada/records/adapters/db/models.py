@@ -1,4 +1,5 @@
-"""records 的 ORM 模型：``records``、``chunks``。表由迁移 ``0006_records`` 创建（DDL 以迁移为准）。"""
+"""records 的 ORM 模型：``records``、``chunks``（迁移 ``0006_records``），``albums``、``album_photos``
+（迁移 ``0010_photo_albums``，同时给 records 加了 ``taken_at``）。DDL 以迁移为准。"""
 
 from datetime import datetime
 
@@ -80,6 +81,7 @@ class RecordRow(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -157,3 +159,48 @@ Index(
 )
 Index("chunks_search_tsv_gin", ChunkRow.search_tsv, postgresql_using="gin")
 Index("chunks_reindex_idx", ChunkRow.embed_model, ChunkRow.id)
+
+
+class AlbumRow(Base):
+    """``albums``：照片相册（照片相册设计 §3）。"""
+
+    __tablename__ = "albums"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    title_by_user: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AlbumPhotoRow(Base):
+    """``album_photos``：参与整理的每张图片一行（没有行的是还没整理过的新照片）。"""
+
+    __tablename__ = "album_photos"
+    __table_args__ = (
+        CheckConstraint("state IN ('new', 'loose', 'grouped', 'excluded')", name="state"),
+        CheckConstraint("(state = 'grouped') = (album_id IS NOT NULL)", name="grouped"),
+    )
+
+    record_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey(RecordRow.id, ondelete="CASCADE"), primary_key=True
+    )
+    album_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey(AlbumRow.id))
+    state: Mapped[str] = mapped_column(Text, nullable=False)
+    shot_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    dhash: Mapped[int | None] = mapped_column(BigInteger)
+    duplicate_of: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey(RecordRow.id, ondelete="SET NULL")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

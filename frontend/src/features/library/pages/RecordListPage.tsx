@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { PageHeader } from '../../../shared/ui/PageHeader';
 import { Button } from '../../../shared/ui/Button';
 import { Empty } from '../../../shared/ui/Empty';
@@ -57,7 +58,18 @@ export function RecordListPage() {
 
   return (
     <>
-      <PageHeader title="库" />
+      <PageHeader
+        title="库"
+        right={
+          <Link
+            to="/library/albums"
+            className="flex min-h-touch items-center gap-1 rounded-md px-3 text-sm font-medium hover:bg-surface-2"
+          >
+            <Icon name="image" className="size-5" />
+            相册
+          </Link>
+        }
+      />
       <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
         <SearchBar value={searchText} onChange={setSearchText} />
         <KindFilter value={filters.kind} onChange={setKind} />

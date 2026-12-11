@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-07（各份详细设计写完后做了交叉核对，结论见第 10 节；用户确认的决定见第 11 节）
+- 最后更新：2026-12-11（新增照片相册设计；2026-12-07 各份详细设计写完后做了交叉核对，结论见第 10 节；用户确认的决定见第 11 节）
 - 状态：评审中
 
 总方案 [2026-12-07-cicada-design.md](2026-12-07-cicada-design.md) 定方向，各份详细设计把每一章落到可以直接写代码的粒度。本文列出各份文档，并规定它们共同遵守的约定：表名、ID、命名、跨领域端口、流式事件和推送载荷的格式。几份文档写到同一件事时，以本文为准；本文要改时，先改本文，再改各份文档。
@@ -22,6 +22,7 @@
 | [问答 agent](2026-12-07-assistant-agent-detailed-design.md) | §4.4 | `assistant` 领域：会话日志、agent 循环、钩子、工具、提示词、SSE | Phase 0 |
 | [提醒与推送](2026-12-07-reminders-notifications-detailed-design.md) | §4.5 | `reminders`、`notifications` 领域 | Phase 0 |
 | [前端 PWA](2026-12-07-frontend-pwa-detailed-design.md) | §4.1 | `frontend/`：页面、功能模块、SSE 客户端、离线暂存、Service Worker | Phase 0 |
+| [照片相册](2026-12-11-photo-albums-design.md) | §7.3 照片部分 | `records` 领域：拍摄时间、相册、重复照片折叠、定期整理任务、缩略图 | 提前到 Phase 0 之后 |
 | [部署与运维](2026-12-07-deployment-detailed-design.md) | §2.1、§4.8 备份部分 | `deploy/`：镜像、Compose、Caddy、首次启动、备份恢复、升级 | Phase 0 |
 | [自进化](2026-12-07-self-evolution-detailed-design.md) | §7 | `memory`、`evolution`、`skills` 领域 | Phase 1–4 |
 | [习惯与决策](2026-12-07-habits-decisions-detailed-design.md) | §8、§9 | `habits`、`decisions` 领域 | Phase 2–3 |

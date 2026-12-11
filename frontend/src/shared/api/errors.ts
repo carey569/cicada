@@ -26,6 +26,9 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AUDIO_TOO_LONG: '录音太长（不能超过 20 分钟）',
   RECORD_FILE_MISSING: '原文件丢失了',
   RECORD_PROCESSING_FAILED: '处理失败',
+  ALBUM_NOT_FOUND: '相册不存在或已解散',
+  ALBUM_PHOTO_NOT_FOUND: '这张照片已经不在相册里',
+  THUMBNAIL_UNAVAILABLE: '没有缩略图',
   // assistant
   CONVERSATION_NOT_FOUND: '对话不存在或已删除',
   MODEL_UNAVAILABLE: '模型服务暂时不可用，请稍后再试',

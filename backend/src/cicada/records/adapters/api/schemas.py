@@ -135,6 +135,13 @@ class ReminderSuggestionOut(ApiModel):
         )
 
 
+class AlbumLinkOut(ApiModel):
+    """记录所在的相册。"""
+
+    id: str
+    title: str
+
+
 class RecordOut(ApiModel):
     """记录视图（列表、详情、创建共用；不含正文）。"""
 
@@ -157,6 +164,8 @@ class RecordOut(ApiModel):
     captured_at: datetime
     created_at: datetime | None
     processed_at: datetime | None
+    taken_at: datetime | None = Field(description="拍摄时间（照片 EXIF）；没有时为 null")
+    album: AlbumLinkOut | None = Field(description="所在相册；不在相册里时为 null")
 
     @classmethod
     def from_view(cls, view: RecordView) -> "RecordOut":
@@ -196,6 +205,10 @@ def _record_fields(view: RecordView) -> dict[str, Any]:
         "captured_at": view.captured_at,
         "created_at": view.created_at,
         "processed_at": view.processed_at,
+        "taken_at": view.taken_at,
+        "album": None
+        if view.album is None
+        else AlbumLinkOut(id=str(view.album.id), title=view.album.title),
     }
 
 

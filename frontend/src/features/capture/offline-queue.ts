@@ -219,6 +219,7 @@ export class OfflineQueue {
             blob: input.blob,
             fileName: input.fileName,
             mime: input.mime,
+            takenAt: input.takenAt,
           };
     await this.save(item);
     void this.flush();

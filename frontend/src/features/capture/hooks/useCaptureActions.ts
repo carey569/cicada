@@ -1,4 +1,5 @@
 import { compressImage } from '../../../shared/lib/compress-image';
+import { readTakenAt } from '../../../shared/lib/exif-time';
 import { showToast } from '../../../shared/lib/toast';
 import { QueueStorageError } from '../offline-queue';
 import type { RecordingResult } from './useRecorder';
@@ -36,12 +37,15 @@ export function useCaptureActions() {
     }
   };
 
-  /** 保存文件（图片先压缩到长边 2048px），可附一段文字说明。 */
+  /** 保存文件（图片先读出拍摄时间，再压缩到长边 2048px），可附一段文字说明。 */
   const saveFile = async (file: File, caption: string): Promise<boolean> => {
     try {
       let blob: Blob = file;
       let fileName = file.name === '' ? `文件-${timestamp()}` : file.name;
+      let takenAt: string | undefined;
       if (file.type.startsWith('image/')) {
+        // 压缩会丢掉 EXIF，拍摄时间要先读出来
+        takenAt = await readTakenAt(file);
         blob = await compressImage(file);
         if (blob !== file) fileName = jpegName(fileName);
       }
@@ -51,6 +55,7 @@ export function useCaptureActions() {
         fileName,
         mime: blob.type === '' ? file.type : blob.type,
         text: caption.trim() === '' ? undefined : caption.trim(),
+        takenAt,
       });
       return true;
     } catch (err) {

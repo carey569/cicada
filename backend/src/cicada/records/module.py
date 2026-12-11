@@ -3,7 +3,8 @@
 依赖 reminders 导出的 ``create_reminder``、``cancel_reminders_for_record``、``list_reminders``（调用时才取，
 reminders 不在时提醒降级为建议）；模型网关用 ``ctx.llm``。
 
-任务类型：``records.process``（加工一条记录）、``records.reindex``（分批重建向量或分词）。
+任务类型：``records.process``（加工一条记录）、``records.reindex``（分批重建向量或分词）、
+``records.organize_albums``（整理照片相册，每天 02:30 由 cron 入队，「现在整理」也入队它）。
 
 导出（``ctx.exports`` 里模块名 ``records``，签名见 ``app/agent_api.py`` 和导出契约）：
 
@@ -27,6 +28,8 @@ from cicada.platform.maintenance import MaintenanceResult
 from cicada.platform.modules import CLI_REINDEX, BuildContext, DomainModule, ModuleBuilder
 from cicada.platform.security.fetch import FetchLimits, SafeFetcher
 from cicada.platform.security.ssrf import SsrfPolicy
+from cicada.platform.wakeup import CronEntry
+from cicada.records.adapters.api.albums import AlbumsRoutes, build_albums_router
 from cicada.records.adapters.api.errors import ERROR_CODES
 from cicada.records.adapters.api.router import RecordsRoutes, build_router
 from cicada.records.adapters.cli import RecordsReindexer
@@ -34,26 +37,40 @@ from cicada.records.adapters.db.search_index import PgSearchIndex
 from cicada.records.adapters.db.uow import RecordsUnitOfWork
 from cicada.records.adapters.documents.parser import LocalDocumentParser
 from cicada.records.adapters.files import StorageFileStore
+from cicada.records.adapters.llm.album_planner import ModelAlbumPlanner
 from cicada.records.adapters.llm.embedder import RouterEmbedder
 from cicada.records.adapters.llm.enricher import ModelEnricher
 from cicada.records.adapters.llm.image_reader import VisionImageReader
 from cicada.records.adapters.llm.transcriber import RouterTranscriber
 from cicada.records.adapters.media.ffmpeg import FfmpegTranscoder
+from cicada.records.adapters.media.photos import CachedThumbnailMaker, PillowPhotoInspector
 from cicada.records.adapters.reminders import RemindersGateway
 from cicada.records.adapters.search.jieba_tokenizer import JiebaTokenizer
 from cicada.records.adapters.user import SettingsUserContext
 from cicada.records.adapters.web.fetcher import TrafilaturaFetcher
 from cicada.records.app.accept_suggestion import AcceptReminderSuggestion
 from cicada.records.app.agent_api import AgentCaptureText, AgentRead, AgentSearch
+from cicada.records.app.albums import (
+    DissolveAlbum,
+    GetAlbum,
+    ListAlbums,
+    OrganizeAlbums,
+    RemoveAlbumPhoto,
+    RenameAlbum,
+    StartOrganizeAlbums,
+)
 from cicada.records.app.capture_text import CaptureText
 from cicada.records.app.config import MB, RecordsConfig
 from cicada.records.app.delete_record import DeleteRecord
+from cicada.records.app.errors import PermanentProcessingError
 from cicada.records.app.export_records import ExportRecords
 from cicada.records.app.extraction import ContentExtractor
 from cicada.records.app.get_record import GetRecord
 from cicada.records.app.get_record_file import GetRecordFile
+from cicada.records.app.get_thumbnail import GetRecordThumbnail
 from cicada.records.app.list_records import ListRecords
 from cicada.records.app.ports import (
+    ORGANIZE_ALBUMS_JOB,
     PROCESS_JOB,
     REINDEX_JOB,
     AudioTranscoder,
@@ -118,6 +135,10 @@ class RecordsSettings(BaseSettings):
     ffmpeg_timeout_seconds: float = 120.0
     jieba_user_dict: Path | None = Path("config/jieba_user_dict.txt")
     """jieba 自定义词典（不存在时忽略）。"""
+    albums_cron: str = "30 2 * * *"
+    """每天整理照片的时间（用户时区；默认凌晨，DeepSeek 非高峰）。"""
+    albums_max_photos_per_run: int = 600
+    albums_batch_size: int = 150
 
     def to_config(self) -> RecordsConfig:
         """转换成用例用的参数。"""
@@ -145,6 +166,8 @@ class RecordsSettings(BaseSettings):
             search_max_results=self.search_max_results,
             process_max_attempts=self.process_max_attempts,
             deleted_retention=timedelta(days=self.deleted_retention_days),
+            albums_max_photos_per_run=self.albums_max_photos_per_run,
+            albums_batch_size=self.albums_batch_size,
         )
 
 
@@ -251,6 +274,16 @@ def make_builder(
         )
         get = GetRecord(uow, reminders)
         reindex_batch = RunReindexBatch(uow, vectors, words, config)
+        organize = OrganizeAlbums(
+            uow=uow,
+            files=files,
+            inspector=PillowPhotoInspector(),
+            planner=ModelAlbumPlanner(llm),
+            tokenizer=words,
+            user=user,
+            clock=clk,
+            config=config,
+        )
         purge = PurgeDeletedRecords(uow, files, clk, config)
 
         async def run_process(job: JobContext) -> None:
@@ -271,6 +304,12 @@ def make_builder(
             except InvalidRecordError as err:
                 raise PermanentJobError(str(err)) from err
             await reindex_batch(batch)
+
+        async def run_organize(job: JobContext) -> None:
+            try:
+                await organize()
+            except PermanentProcessingError as err:
+                raise PermanentJobError(str(err)) from err
 
         async def purge_step() -> MaintenanceResult:
             result = await purge()
@@ -300,12 +339,21 @@ def make_builder(
             delete=DeleteRecord(uow, reminders, reminders, clk),
             retry=RetryProcessing(uow, reminders, config),
             get_file=GetRecordFile(uow, files),
+            get_thumbnail=GetRecordThumbnail(uow, CachedThumbnailMaker(ctx.files)),
             accept_suggestion=AcceptReminderSuggestion(uow, reminders, reminders),
             max_upload_bytes=config.max_file_bytes,
         )
+        albums = AlbumsRoutes(
+            list_albums=ListAlbums(uow),
+            get=GetAlbum(uow),
+            rename=RenameAlbum(uow, words),
+            remove_photo=RemoveAlbumPhoto(uow, words),
+            dissolve=DissolveAlbum(uow, words),
+            organize=StartOrganizeAlbums(uow),
+        )
         return DomainModule(
             name=MODULE_NAME,
-            routers=[build_router(routes)],
+            routers=[build_router(routes), build_albums_router(albums)],
             job_handlers=[
                 JobHandler(
                     type=PROCESS_JOB,
@@ -317,6 +365,18 @@ def make_builder(
                 JobHandler(
                     type=REINDEX_JOB, run=run_reindex, concurrency=1, timeout=timedelta(minutes=30)
                 ),
+                JobHandler(
+                    type=ORGANIZE_ALBUMS_JOB,
+                    run=run_organize,
+                    concurrency=1,
+                    timeout=timedelta(minutes=60),
+                    max_attempts=3,
+                ),
+            ],
+            cron_entries=[
+                CronEntry(
+                    name=ORGANIZE_ALBUMS_JOB, schedule=cfg.albums_cron, job_type=ORGANIZE_ALBUMS_JOB
+                )
             ],
             error_codes=ERROR_CODES,
             maintenance_steps=[purge_step],

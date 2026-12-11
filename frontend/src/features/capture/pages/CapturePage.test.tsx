@@ -4,6 +4,7 @@ import { http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setUserTimeZone } from '../../../shared/lib/timezone';
 import { ok } from '../../../test/envelope';
+import { jpegWithExif } from '../../../test/exif-jpeg';
 import { recordDto } from '../../../test/fixtures';
 import { renderRoutes } from '../../../test/render';
 import { server } from '../../../test/server';
@@ -139,7 +140,7 @@ describe('CapturePage', () => {
       value: (file: File) => `blob:${file.name}`,
     });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => undefined });
-    const uploads: { name: string | undefined; caption: unknown }[] = [];
+    const uploads: { name: string | undefined; caption: unknown; takenAt: unknown }[] = [];
     server.use(
       http.get('*/api/v1/records', () => ok({ items: [], total: 0, page: 1, pageSize: 20 })),
       http.post('*/api/v1/records/files', async ({ request }) => {
@@ -149,6 +150,7 @@ describe('CapturePage', () => {
         uploads.push({
           name: typeof file === 'string' ? undefined : file?.name,
           caption: form.get('caption'),
+          takenAt: form.get('takenAt'),
         });
         return ok(recordDto({ id: String(100 + uploads.length), kind: 'image' }), 201);
       }),
@@ -158,9 +160,17 @@ describe('CapturePage', () => {
     if (!picker) throw new Error('找不到选文件的 input');
     expect(picker).toHaveAttribute('multiple');
 
-    const photos = ['a.jpg', 'b.jpg', 'c.jpg'].map(
-      (name) => new File(['x'], name, { type: 'image/jpeg' }),
-    );
+    // 第一张带 EXIF 拍摄时间：压缩前读出来，和照片一起上传
+    const exif = jpegWithExif({
+      exif: [
+        { tag: 0x9003, value: '2026:12:05 10:02:33' },
+        { tag: 0x9011, value: '+08:00' },
+      ],
+    });
+    const photos = [
+      new File([exif], 'a.jpg', { type: 'image/jpeg' }),
+      ...['b.jpg', 'c.jpg'].map((name) => new File(['x'], name, { type: 'image/jpeg' })),
+    ];
     await user.upload(picker, photos);
 
     const sheet = await screen.findByRole('dialog', { name: '保存附件（3 个）' });
@@ -177,8 +187,8 @@ describe('CapturePage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() =>
       expect(uploads).toEqual([
-        { name: 'a.jpg', caption: '出差发票' },
-        { name: 'c.jpg', caption: '出差发票' },
+        { name: 'a.jpg', caption: '出差发票', takenAt: '2026-12-05T10:02:33+08:00' },
+        { name: 'c.jpg', caption: '出差发票', takenAt: null },
       ]),
     );
   });

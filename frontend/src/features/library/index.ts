@@ -1,3 +1,5 @@
+export { AlbumDetailPage } from './pages/AlbumDetailPage';
+export { AlbumListPage } from './pages/AlbumListPage';
 export { RecordDetailPage } from './pages/RecordDetailPage';
 export { RecordListPage } from './pages/RecordListPage';
 export {

@@ -5,10 +5,12 @@ export interface TitleEditorProps {
   title: string;
   isSaving: boolean;
   onSave: (title: string) => void;
+  /** 最多多少字，默认 200（记录标题）；相册标题是 30 */
+  maxLength?: number;
 }
 
 /** 标题显示与编辑。 */
-export function TitleEditor({ title, isSaving, onSave }: TitleEditorProps) {
+export function TitleEditor({ title, isSaving, onSave, maxLength = 200 }: TitleEditorProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
 
@@ -29,7 +31,7 @@ export function TitleEditor({ title, isSaving, onSave }: TitleEditorProps) {
           id="record-title"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          maxLength={200}
+          maxLength={maxLength}
           className="min-h-touch rounded-sm border border-border bg-surface px-3 text-lg"
         />
         <div className="flex gap-2">

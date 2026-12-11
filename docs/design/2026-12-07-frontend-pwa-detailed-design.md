@@ -30,6 +30,8 @@
 | `/reminders/:reminderId` | `ReminderDetailPage` | reminders | 是 | 推送通知的 `url` 指向这里（共用约定第 7 节） |
 | `/reminders/:reminderId/edit` | `ReminderEditPage` | reminders | 是 | |
 | `/library` | `RecordListPage` | library | 是 | 筛选条件全部放在 URL 查询参数里 |
+| `/library/albums` | `AlbumListPage` | library | 是 | 照片相册，「库」页右上角进入（[照片相册设计](2026-12-11-photo-albums-design.md)） |
+| `/library/albums/:albumId` | `AlbumDetailPage` | library | 是 | 改名、移出照片、解散 |
 | `/library/:recordId` | `RecordDetailPage` | library | 是 | 回答里的引用 `[#id]` 链接到这里 |
 | `/settings` | `SettingsPage` | settings | 是 | 「我」 |
 | `*` | `NotFoundPage` | shared/ui | — | |
@@ -548,7 +550,7 @@ export function toUserMessage(err: unknown): string;  // 未登记的错误码�
 | `capture` | `CapturePage`、`CaptureComposer`、`RecordButton`、`RecordingBar`、`AttachmentSheet`、`CaptureTimeline`、`TimelineItem`、`PendingUploadItem`、`DetectedReminderCard` | `useCaptureDraft`、`useRecorder`、`useAttachments`、`useOfflineQueue`、`useCaptureTimeline`、`useRetryRecord` | `createTextRecord`、`uploadRecordFile`、`fetchRecentRecords`、`retryRecord` | `TimelineEntry`、`PendingCapture` |
 | `chat` | `ChatPage`、`ConversationDrawer`、`MessageList`、`UserMessage`、`AssistantMessage`、`MarkdownAnswer`、`CitationChip`、`CitationCard`、`ToolStatusLine`、`ApprovalCard`、`ReminderCard`、`ChatComposer`、`SuggestedQuestions` | `useConversation`、`useConversationList`、`useChatStream`、`useResolveApproval`、`useCreateConversation` | `createConversation`、`fetchConversation`、`fetchConversations`、`sendMessage`（返回事件流） | `Conversation`、`ChatMessage`、`ChatEvent`、`Citation` |
 | `reminders` | `ReminderListPage`、`ReminderDetailPage`、`ReminderEditPage`、`ReminderRow`、`SnoozeSheet`、`ReminderForm`、`RepeatPicker`、`AdvancePicker` | `useReminderList`、`useReminder`、`useSaveReminder`、`useCompleteReminder`、`useSnoozeReminder`、`useCancelReminder` | `fetchReminders`、`fetchReminder`、`createReminder`、`updateReminder`、`completeReminder`、`snoozeReminder`、`deleteReminder` | `Reminder`、`ReminderStatus`、`RepeatOption` |
-| `library` | `RecordListPage`、`RecordDetailPage`、`SearchBar`、`KindFilter`、`DateRangeFilter`、`RecordListItem`、`RecordContentView`、`TagEditor` | `useRecordFilters`（读写 URL 参数）、`useRecordSearch`、`useRecord`、`useUpdateRecord`、`useDeleteRecord` | `searchRecords`、`fetchRecord`、`updateRecord`、`deleteRecord` | `Record`、`RecordKind`、`RecordStatus`、`RecordFilters` |
+| `library` | `RecordListPage`、`RecordDetailPage`、`AlbumListPage`、`AlbumDetailPage`、`SearchBar`、`KindFilter`、`DateRangeFilter`、`RecordListItem`、`RecordContentView`、`TagEditor`、`AlbumCard`、`AlbumPhotoGrid` | `useRecordFilters`（读写 URL 参数）、`useRecordSearch`、`useRecord`、`useUpdateRecord`、`useDeleteRecord`、`useAlbumList`、`useAlbum`、`useRenameAlbum`、`useRemoveAlbumPhoto`、`useDissolveAlbum`、`useOrganizeAlbums` | `searchRecords`、`fetchRecord`、`updateRecord`、`deleteRecord`、`fetchAlbums`、`fetchAlbum`、`renameAlbum`、`removeAlbumPhoto`、`dissolveAlbum`、`organizeAlbums` | `Record`、`RecordKind`、`RecordStatus`、`RecordFilters`、`AlbumSummary`、`AlbumDetail` |
 | `settings` | `SettingsPage`、`PushSettings`、`PushPromptBanner`、`IosInstallGuide`、`UsageSummary`、`ThemeSwitch`、`ExportButton`、`AppVersion` | `usePushSubscription`、`usePushStatus`、`useUsageStats`、`useExport`、`useTheme` | `fetchVapidKey`、`createPushSubscription`、`deletePushSubscription`、`sendTestPush`、`fetchUsageStats`、`exportAll` | `PushStatus`、`UsageStats` |
 
 对外公开（`index.ts`）：
@@ -682,6 +684,7 @@ interface UseRecorder {
 - 一次最多保留 20 个，多出的提示后丢弃（每个文件都会单独做一次识别）。
 - 多选时面板显示缩略图网格，每张右上角可以移除；说明是共用的。点「保存」后按选择顺序逐个压缩、写进离线队列（§5.4），每个文件一条记录、各自的幂等键，按钮显示「正在保存 2/5…」。中途写入失败（如本机空间不足）就停下，没保存的留在面板里，可以再点保存。后端接口不变，仍是一次上传一个文件。
 - 类型只做粗筛，真正的识别和拒绝由后端按文件头完成（`UNSUPPORTED_MEDIA_TYPE`）。
+- 照片在压缩前先用 `shared/lib/exif-time.ts` 读出 EXIF 拍摄时间，随上传带上 `takenAt`（压缩会丢掉 EXIF；见[照片相册设计](2026-12-11-photo-albums-design.md) §2）。
 
 ### 5.3 图片压缩
 

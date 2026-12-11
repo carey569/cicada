@@ -91,6 +91,8 @@ export interface UploadRecordFileInput {
   fileName: string;
   caption: string | undefined;
   capturedAt: string;
+  /** 照片的拍摄时间（RFC 3339） */
+  takenAt?: string | undefined;
   idempotencyKey: string;
   onProgress?: (loaded: number, total: number) => void;
   signal?: AbortSignal;
@@ -104,6 +106,7 @@ export async function uploadRecordFile(input: UploadRecordFileInput): Promise<Ti
     form.append('caption', input.caption.trim());
   }
   form.append('capturedAt', input.capturedAt);
+  if (input.takenAt !== undefined) form.append('takenAt', input.takenAt);
   const dto = await upload<RecordDto>('/api/v1/records/files', form, {
     idempotencyKey: input.idempotencyKey,
     onProgress: input.onProgress,

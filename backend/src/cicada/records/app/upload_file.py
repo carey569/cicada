@@ -28,6 +28,7 @@ class UploadFileCommand:
         caption: 附言。
         captured_at: 用户记下的时间。
         idempotency_key: 幂等键。
+        taken_at: 照片的拍摄时间（前端从 EXIF 读出）；比现在晚超过容差的忽略。
     """
 
     stream: AsyncIterator[bytes]
@@ -36,6 +37,7 @@ class UploadFileCommand:
     captured_at: datetime | None = None
     idempotency_key: str | None = None
     origin: RecordOrigin = RecordOrigin.CAPTURE
+    taken_at: datetime | None = None
 
 
 class UploadFile:
@@ -85,6 +87,14 @@ class UploadFile:
         captured_at = effective_captured_at(
             cmd.captured_at, now, self._config.future_capture_tolerance
         )
+        if cmd.taken_at is not None and cmd.taken_at.utcoffset() is None:
+            raise InvalidRecordError("takenAt 必须带时区")
+        taken_at = (
+            cmd.taken_at
+            if cmd.taken_at is not None
+            and cmd.taken_at <= now + self._config.future_capture_tolerance
+            else None
+        )
         stored = await self._files.save_upload(
             cmd.stream, filename=cmd.filename, max_bytes=self._config.max_file_bytes
         )
@@ -107,6 +117,7 @@ class UploadFile:
                     origin=cmd.origin,
                     idempotency_key=cmd.idempotency_key,
                     duplicate_of=latest.id if latest is not None else None,
+                    taken_at=taken_at,
                 )
                 await uow.records.attach_file(stored.file_id)
                 added = await add_record_and_enqueue(uow, record, now=now, config=self._config)

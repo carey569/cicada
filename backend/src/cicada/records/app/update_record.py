@@ -50,7 +50,7 @@ class UpdateRecordTags:
             record = await uow.records.get(cmd.record_id, for_update=True)
             tags_before = list(record.tags)
             changed = record.edit(title=cmd.title, tags=cmd.tags)
-            labels = " ".join(p for p in (record.title, *record.tags, record.summary) if p)
+            labels = record.search_labels()
             if record.tags:
                 await self._tokenizer.add_words(record.tags)
             label_tokens = await self._tokenizer.for_index(labels) if labels else []

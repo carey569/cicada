@@ -27,6 +27,7 @@ from cicada.records.app.ports import (
 from cicada.records.domain.chunking import Chunk
 from cicada.records.domain.errors import RecordFileMissingError, RecordNotFoundError
 from cicada.records.domain.model import (
+    AlbumRef,
     Checkpoint,
     ContentSource,
     CreatedReminder,
@@ -184,6 +185,7 @@ def to_record(row: RecordRow) -> Record:
         source_url=row.source_url,
         file_id=row.file_id,
         captured_at=row.captured_at,
+        taken_at=row.taken_at,
         file=FileInfo(
             name=_str_or_none(file_meta.get("name")),
             mime=str(file_meta.get("mime", "application/octet-stream")),
@@ -245,6 +247,7 @@ def _mutable_values(record: Record) -> dict[str, Any]:
         "meta": _meta_out(record),
         "processed_at": record.processed_at,
         "deleted_at": record.deleted_at,
+        "taken_at": record.taken_at,
     }
 
 
@@ -256,7 +259,8 @@ _INSERT_CHUNK = text(
     "setweight(to_tsvector('simple', :text_tokens), 'D'))"
 )
 _REINDEX_COLUMNS = (
-    "SELECT c.id, c.record_id, c.idx, c.text, r.title, r.tags, r.summary "
+    "SELECT c.id, c.record_id, c.idx, c.text, r.title, r.tags, r.summary, "
+    "r.meta -> 'album' AS album "
     "FROM chunks c JOIN records r ON r.id = c.record_id "
 )
 
@@ -450,6 +454,7 @@ class SqlRecordRepository:
                 title=r.title,
                 tags=tuple(r.tags or ()),
                 summary=r.summary,
+                album=AlbumRef.from_meta(r.album),
             )
             for r in rows
         ]

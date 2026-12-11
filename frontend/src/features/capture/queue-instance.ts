@@ -22,6 +22,7 @@ export const uploadPendingCapture: UploadFn = async (item, onProgress, signal) =
     fileName: item.fileName ?? 'file',
     caption: item.text,
     capturedAt: item.capturedAt,
+    takenAt: item.takenAt,
     idempotencyKey: item.idempotencyKey,
     onProgress: (loaded, total) => onProgress(total > 0 ? loaded / total : 0),
     signal,

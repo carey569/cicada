@@ -38,3 +38,14 @@ class RecordsConfig:
     deleted_retention: timedelta = timedelta(days=30)
     """删除记录后原文件保留多久（之后由每日维护清理）。"""
     reindex_batch_size: int = 200
+    albums_max_photos_per_run: int = 600
+    """每次整理最多登记多少张新照片（多出的留给下一次）。"""
+    albums_batch_size: int = 150
+    """每次交给模型的最多照片数。"""
+    albums_loose_window: timedelta = timedelta(days=3)
+    """零散照片离新照片多近时再给模型看一次。"""
+    albums_candidate_window: timedelta = timedelta(days=3)
+    """已有相册的时间范围离这批照片多近时作为候选。"""
+    albums_max_candidates: int = 20
+    albums_register_chunk: int = 50
+    """登记新照片时每多少张提交一次。"""

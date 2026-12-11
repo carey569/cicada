@@ -304,7 +304,7 @@ class ProcessRecord:
         spans = chunk_text(record.indexable_text(), self._config.chunking)
         if not spans:
             return [], []
-        labels = " ".join(p for p in (record.title, *record.tags, record.summary) if p)
+        labels = record.search_labels()
         label_tokens = tuple(await self._tokenizer.for_index(labels)) if labels else ()
         text_tokens = [tuple(await self._tokenizer.for_index(s.text)) for s in spans]
         title = (record.title or "").strip()

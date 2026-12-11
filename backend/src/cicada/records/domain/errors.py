@@ -80,3 +80,32 @@ class ReminderSuggestionNotFoundError(RecordsError):
 
 class RecordStateError(RecordsError):
     """不允许的状态转换（流水线内部的编程错误，不对外暴露）。"""
+
+
+class AlbumNotFoundError(RecordsError):
+    """相册不存在或已解散（``ALBUM_NOT_FOUND``）。"""
+
+    def __init__(self, album_id: int) -> None:
+        super().__init__(f"相册 {album_id} 不存在")
+        self.album_id = album_id
+
+
+class AlbumPhotoNotFoundError(RecordsError):
+    """照片不在这个相册里（``ALBUM_PHOTO_NOT_FOUND``）。"""
+
+    def __init__(self, album_id: int, record_id: int) -> None:
+        super().__init__(f"照片 {record_id} 不在相册 {album_id} 里")
+        self.album_id = album_id
+        self.record_id = record_id
+
+
+class InvalidAlbumError(RecordsError):
+    """相册参数不合法：标题为空或太长（``INVALID_ARGUMENT``）。"""
+
+
+class ThumbnailUnavailableError(RecordsError):
+    """不是图片记录，或原文件丢失、打不开，没有缩略图（``THUMBNAIL_UNAVAILABLE``）。"""
+
+    def __init__(self, record_id: int) -> None:
+        super().__init__(f"记录 {record_id} 没有缩略图")
+        self.record_id = record_id
