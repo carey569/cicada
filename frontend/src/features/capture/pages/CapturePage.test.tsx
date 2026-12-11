@@ -12,6 +12,11 @@ import { useOfflineSync } from '../hooks/useOfflineSync';
 import { DRAFT_KEY } from '../hooks/useCaptureDraft';
 import { CapturePage } from './CapturePage';
 
+// 压缩换成固定的小文件，好区分「压缩后上传」和「原图上传」
+vi.mock('../../../shared/lib/compress-image', () => ({
+  compressImage: () => Promise.resolve(new Blob(['small'], { type: 'image/jpeg' })),
+}));
+
 function CaptureWithSync() {
   useOfflineSync();
   return <CapturePage />;
@@ -191,6 +196,52 @@ describe('CapturePage', () => {
         { name: 'c.jpg', caption: '出差发票', takenAt: null },
       ]),
     );
+  });
+
+  it('勾选「原图」时照片不压缩、原样上传；不勾选时上传压缩后的', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: (file: File) => `blob:${file.name}`,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => undefined });
+    const uploads: { name: string | undefined; size: number | undefined }[] = [];
+    server.use(
+      http.get('*/api/v1/records', () => ok({ items: [], total: 0, page: 1, pageSize: 20 })),
+      http.post('*/api/v1/records/files', async ({ request }) => {
+        const file = (await request.formData()).get('file');
+        uploads.push(
+          typeof file === 'string' || file === null
+            ? { name: undefined, size: undefined }
+            : { name: file.name, size: file.size },
+        );
+        return ok(recordDto({ id: String(200 + uploads.length), kind: 'image' }), 201);
+      }),
+    );
+    const { container } = renderRoutes([{ path: '/', element: <CaptureWithSync /> }], '/');
+    const picker = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])');
+    if (!picker) throw new Error('找不到选文件的 input');
+    const original = new File(['原图的内容很长很长'], 'IMG_1.png', { type: 'image/png' });
+
+    await user.upload(picker, original);
+    const sheet = await screen.findByRole('dialog', { name: '保存附件' });
+    const checkbox = within(sheet).getByRole('checkbox', { name: /原图/ });
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    expect(
+      within(sheet).getByText('不压缩，保留拍摄信息和定位，占用的流量和空间更多'),
+    ).toBeVisible();
+    await user.click(within(sheet).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(uploads).toEqual([{ name: 'IMG_1.png', size: original.size }]));
+
+    // 下次默认沿用原图；取消勾选后上传压缩后的
+    await user.upload(picker, new File(['另一张'], 'IMG_2.png', { type: 'image/png' }));
+    const next = await screen.findByRole('dialog', { name: '保存附件' });
+    const again = within(next).getByRole('checkbox', { name: /原图/ });
+    expect(again).toBeChecked();
+    await user.click(again);
+    await user.click(within(next).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(uploads[1]).toEqual({ name: 'IMG_2.jpg', size: 5 }));
   });
 
   it('输入内容是单个链接时提示「将保存为链接」', async () => {

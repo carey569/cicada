@@ -699,6 +699,7 @@ export async function compressImage(file: File, maxEdge = 2048, quality = 0.85):
 - 长边 ≤ 2048 且文件小于 2 MB 时不处理；GIF 不处理（保留动图）。
 - 压缩后比原文件还大时，用原文件。
 - 解码失败（如部分浏览器不支持 HEIC）时原样上传，由后端处理。
+- **原图**：保存附件面板里有照片时显示「原图（总大小）」勾选框。勾选后 JPEG、PNG、WebP、GIF 不压缩，原文件（含 EXIF 里的拍摄信息和定位）原样上传；HEIC 等服务器不接收的类型仍走压缩。选择记在 `localStorage`（键 `cicada.capture.original-photos`），下次默认沿用。原图同样受 50 MB、5000 万像素的上限约束。2026-12-11 用户确认原图完整保留，包括定位。
 
 ### 5.4 离线暂存队列
 

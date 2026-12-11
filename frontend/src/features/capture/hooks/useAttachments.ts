@@ -8,8 +8,32 @@ export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 /** 一次最多选多少个：每个文件都会存成一条记录、各做一次识别 */
 export const MAX_BATCH_FILES = 20;
 
+/** 记住上次是否选了「原图」 */
+export const ORIGINAL_PHOTOS_KEY = 'cicada.capture.original-photos';
+
 /** 把一个文件写进离线队列；成功返回 true，失败时自己提示原因。 */
-export type SaveFile = (file: File, caption: string) => Promise<boolean>;
+export type SaveFile = (
+  file: File,
+  caption: string,
+  options: { original: boolean },
+) => Promise<boolean>;
+
+function readOriginalPreference(): boolean {
+  try {
+    return localStorage.getItem(ORIGINAL_PHOTOS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeOriginalPreference(value: boolean): void {
+  try {
+    if (value) localStorage.setItem(ORIGINAL_PHOTOS_KEY, '1');
+    else localStorage.removeItem(ORIGINAL_PHOTOS_KEY);
+  } catch {
+    // 无痕模式等存不了时只在本次生效
+  }
+}
 
 export interface UseAttachments {
   items: readonly SelectedAttachment[];
@@ -17,6 +41,9 @@ export interface UseAttachments {
   batchKey: number;
   /** 正在保存时的进度，没在保存时为 undefined */
   progress: SaveProgress | undefined;
+  /** 照片按原图上传（不压缩）；记住上次的选择 */
+  original: boolean;
+  setOriginal: (value: boolean) => void;
   choose: (files: readonly File[]) => void;
   remove: (id: string) => void;
   cancel: () => void;
@@ -27,11 +54,13 @@ export interface UseAttachments {
  * 选中待保存的照片和文件（可以多选）：超过 50 MB 的跳过，一次最多保留 20 个。
  * 保存时逐个写进离线队列，每个文件一条记录，都带上同一段说明；
  * 中途失败（如本机空间不足）就停下，没保存的留在面板里，可以再点保存。
+ * 可以选「原图」：照片不压缩原样上传，选择会记住，下次默认沿用。
  */
 export function useAttachments(saveFile: SaveFile): UseAttachments {
   const [items, setItems] = useState<SelectedAttachment[]>([]);
   const [batchKey, setBatchKey] = useState(0);
   const [progress, setProgress] = useState<SaveProgress | undefined>(undefined);
+  const [original, setOriginalState] = useState(readOriginalPreference);
   const savingRef = useRef(false);
   // 还没回收的预览地址，离开页面时统一回收
   const urlsRef = useRef(new Set<string>());
@@ -90,6 +119,11 @@ export function useAttachments(saveFile: SaveFile): UseAttachments {
     setItems([]);
   };
 
+  const setOriginal = (value: boolean): void => {
+    setOriginalState(value);
+    writeOriginalPreference(value);
+  };
+
   const save = async (caption: string): Promise<void> => {
     if (savingRef.current || items.length === 0) return;
     savingRef.current = true;
@@ -97,7 +131,7 @@ export function useAttachments(saveFile: SaveFile): UseAttachments {
     setProgress({ done: 0, total: batch.length });
     try {
       for (const [index, item] of batch.entries()) {
-        if (!(await saveFile(item.file, caption))) break;
+        if (!(await saveFile(item.file, caption, { original }))) break;
         release(item);
         setItems((current) => current.filter((entry) => entry.id !== item.id));
         setProgress({ done: index + 1, total: batch.length });
@@ -108,5 +142,5 @@ export function useAttachments(saveFile: SaveFile): UseAttachments {
     }
   };
 
-  return { items, batchKey, progress, choose, remove, cancel, save };
+  return { items, batchKey, progress, original, setOriginal, choose, remove, cancel, save };
 }

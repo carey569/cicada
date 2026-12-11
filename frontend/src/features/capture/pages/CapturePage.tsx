@@ -59,6 +59,8 @@ export function CapturePage() {
         key={attachments.batchKey}
         items={attachments.items}
         progress={attachments.progress}
+        original={attachments.original}
+        onOriginalChange={attachments.setOriginal}
         onRemove={attachments.remove}
         onSave={(caption) => void attachments.save(caption)}
         onCancel={attachments.cancel}

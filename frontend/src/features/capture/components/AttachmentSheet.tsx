@@ -10,6 +10,9 @@ export interface AttachmentSheetProps {
   items: readonly SelectedAttachment[];
   /** 正在保存时的进度 */
   progress: SaveProgress | undefined;
+  /** 照片按原图上传（不压缩） */
+  original: boolean;
+  onOriginalChange: (original: boolean) => void;
   onRemove: (id: string) => void;
   onSave: (caption: string) => void;
   onCancel: () => void;
@@ -18,11 +21,14 @@ export interface AttachmentSheetProps {
 /**
  * 选中照片或文件后弹出：预览 + 可选的文字说明 + 保存。
  * 多选时每个文件存成一条记录，说明加到每一条上；保存前可以去掉选错的。
+ * 有照片时可以勾选「原图」：不压缩，原文件（含拍摄信息和定位）原样上传。
  * 每次选择由调用方换一个 key，上一次写的说明随之清空。
  */
 export function AttachmentSheet({
   items,
   progress,
+  original,
+  onOriginalChange,
   onRemove,
   onSave,
   onCancel,
@@ -32,6 +38,10 @@ export function AttachmentSheet({
   const [single] = items;
   // 批量保存过程中剩下一个时仍按多选显示，版式不跳
   const multiple = items.length > 1 || (progress !== undefined && progress.total > 1);
+  const photoBytes = items
+    .filter((item) => item.file.type.startsWith('image/'))
+    .reduce((sum, item) => sum + item.file.size, 0);
+  const hasPhotos = items.some((item) => item.file.type.startsWith('image/'));
 
   let saveLabel = '保存';
   if (progress !== undefined && progress.total > 1) {
@@ -104,6 +114,25 @@ export function AttachmentSheet({
         </label>
         {multiple && (
           <p className="text-sm text-muted">每个文件存成一条记录，说明会加到每一条上。</p>
+        )}
+        {hasPhotos && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={original}
+              disabled={saving}
+              onChange={(event) => onOriginalChange(event.target.checked)}
+              className="mt-0.5 size-5 accent-primary"
+            />
+            <span className="flex flex-col">
+              <span>原图（{formatBytes(photoBytes)}）</span>
+              <span className="text-muted">
+                {original
+                  ? '不压缩，保留拍摄信息和定位，占用的流量和空间更多'
+                  : '不勾选时照片压缩到长边 2048 像素再上传'}
+              </span>
+            </span>
+          </label>
         )}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" disabled={saving} onClick={onCancel}>

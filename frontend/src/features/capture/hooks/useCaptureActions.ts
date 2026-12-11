@@ -16,6 +16,19 @@ function jpegName(name: string): string {
   return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
 }
 
+/** 服务器能直接接收的图片类型：选「原图」时原样上传；其它类型（如 HEIC）仍转成 JPEG。 */
+const ORIGINAL_IMAGE_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+export interface SaveFileOptions {
+  /** 原图：照片不压缩，原文件（含 EXIF 里的拍摄信息和定位）原样上传 */
+  original?: boolean;
+}
+
 function reportEnqueueError(err: unknown): void {
   showToast(err instanceof QueueStorageError ? err.message : '保存失败，请重试', 'error');
 }
@@ -37,8 +50,12 @@ export function useCaptureActions() {
     }
   };
 
-  /** 保存文件（图片先读出拍摄时间，再压缩到长边 2048px），可附一段文字说明。 */
-  const saveFile = async (file: File, caption: string): Promise<boolean> => {
+  /** 保存文件（图片先读出拍摄时间，不要原图时再压缩到长边 2048px），可附一段文字说明。 */
+  const saveFile = async (
+    file: File,
+    caption: string,
+    options: SaveFileOptions = {},
+  ): Promise<boolean> => {
     try {
       let blob: Blob = file;
       let fileName = file.name === '' ? `文件-${timestamp()}` : file.name;
@@ -46,8 +63,11 @@ export function useCaptureActions() {
       if (file.type.startsWith('image/')) {
         // 压缩会丢掉 EXIF，拍摄时间要先读出来
         takenAt = await readTakenAt(file);
-        blob = await compressImage(file);
-        if (blob !== file) fileName = jpegName(fileName);
+        const keepOriginal = options.original === true && ORIGINAL_IMAGE_TYPES.has(file.type);
+        if (!keepOriginal) {
+          blob = await compressImage(file);
+          if (blob !== file) fileName = jpegName(fileName);
+        }
       }
       await queue.enqueue({
         kind: 'file',

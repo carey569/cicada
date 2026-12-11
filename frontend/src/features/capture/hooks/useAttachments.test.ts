@@ -1,7 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissToast, getToasts } from '../../../shared/lib/toast';
-import { MAX_BATCH_FILES, MAX_FILE_BYTES, useAttachments, type SaveFile } from './useAttachments';
+import {
+  MAX_BATCH_FILES,
+  MAX_FILE_BYTES,
+  ORIGINAL_PHOTOS_KEY,
+  useAttachments,
+  type SaveFile,
+} from './useAttachments';
 
 function photo(name: string, size = 1024): File {
   const file = new File(['x'], name, { type: 'image/jpeg' });
@@ -44,7 +50,9 @@ describe('useAttachments', () => {
     expect(result.current.items.map((item) => item.file.name)).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
 
     await act(() => result.current.save('出差发票'));
-    expect(saveFile.mock.calls).toEqual(files.map((file) => [file, '出差发票']));
+    expect(saveFile.mock.calls).toEqual(
+      files.map((file) => [file, '出差发票', { original: false }]),
+    );
     expect(result.current.items).toEqual([]);
     expect(result.current.progress).toBeUndefined();
     expect(revoked).toEqual(['blob:preview-1', 'blob:preview-2', 'blob:preview-3']);
@@ -128,6 +136,23 @@ describe('useAttachments', () => {
     act(() => result.current.cancel());
     act(() => result.current.choose([photo('b.jpg')]));
     expect(new Set([before, first, result.current.batchKey]).size).toBe(3);
+  });
+
+  it('勾选原图后按原图保存，并记住选择', async () => {
+    const saveFile = vi.fn<SaveFile>(() => Promise.resolve(true));
+    const { result } = renderHook(() => useAttachments(saveFile));
+    expect(result.current.original).toBe(false);
+
+    act(() => result.current.setOriginal(true));
+    expect(localStorage.getItem(ORIGINAL_PHOTOS_KEY)).toBe('1');
+    act(() => result.current.choose([photo('a.jpg')]));
+    await act(() => result.current.save(''));
+    expect(saveFile).toHaveBeenCalledWith(expect.any(File), '', { original: true });
+
+    const again = renderHook(() => useAttachments(saveFile));
+    expect(again.result.current.original).toBe(true);
+    act(() => again.result.current.setOriginal(false));
+    expect(localStorage.getItem(ORIGINAL_PHOTOS_KEY)).toBeNull();
   });
 
   it('离开页面时回收还没回收的预览', () => {

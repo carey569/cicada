@@ -28,6 +28,8 @@ def to_model_jpeg(data: bytes, *, max_side: int = MAX_SIDE) -> bytes:
                 if image.width * image.height > MAX_PIXELS:
                     raise ImageDecodeError("图片像素超过上限")
                 image.seek(0)  # GIF / APNG 取第一帧
+                # JPEG 直接按缩小的比例解码（结果仍不小于目标尺寸），原图很大时省内存、省时间
+                image.draft("RGB", (max_side, max_side))
                 frame = ImageOps.exif_transpose(image) or image
                 rgb = frame.convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombWarning) as err:
