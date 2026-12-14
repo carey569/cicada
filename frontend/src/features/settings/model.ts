@@ -44,3 +44,13 @@ export interface ExportProgress {
   loaded: number;
   total: number | undefined;
 }
+
+/** 用设备令牌同步照片的设备（iPhone 相册同步 App）。 */
+export interface SyncDevice {
+  id: string;
+  name: string;
+  createdAt: Date;
+  lastUsedAt: Date | undefined;
+  /** 超过 3 天没联系服务器时是几天（签名过期、App 被划掉）；正常时为 undefined */
+  idleDays: number | undefined;
+}

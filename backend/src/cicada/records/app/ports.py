@@ -27,6 +27,7 @@ from ..domain.model import (
     Record,
     RecordId,
     RecordKind,
+    RecordOrigin,
     ReminderIntent,
 )
 from ..domain.ranking import ChunkHit
@@ -45,6 +46,7 @@ class RecordListQuery:
     since: datetime | None = None
     until: datetime | None = None
     statuses: tuple[ProcessingStatus, ...] = ()
+    exclude_origins: tuple[RecordOrigin, ...] = ()
     page: int = 1
     page_size: int = 20
 
@@ -127,6 +129,14 @@ class RecordRepository(Protocol):
 
     async def find_latest_by_file(self, file_id: FileId) -> Record | None:
         """引用这个文件、未删除的最新一条记录（重复上传检测）。"""
+        ...
+
+    async def find_deleted_by_file(self, file_id: FileId) -> Record | None:
+        """引用这个文件、已删除的最新一条记录（相册同步：删过的照片不再同步）。"""
+        ...
+
+    async def known_idempotency_keys(self, keys: Sequence[str]) -> set[str]:
+        """这些幂等键里已经有记录的（含已删除的）。"""
         ...
 
     async def save(self, record: Record) -> None:
@@ -892,6 +902,14 @@ class Clock(Protocol):
 
     def now(self) -> datetime:
         """带时区的当前 UTC 时间。"""
+        ...
+
+
+class OffPeakPlanner(Protocol):
+    """模型调用的高峰时段：可以晚点做的加工（补传的历史照片）排到非高峰。"""
+
+    def next_off_peak(self, at: datetime) -> datetime:
+        """从 ``at`` 起识别图片的模型最早的非高峰时刻（``at`` 不在高峰时就是 ``at``）。"""
         ...
 
 

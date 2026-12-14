@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from cicada.platform.llm.pricing import PriceBook, compute_cost, is_peak
+from cicada.platform.llm.pricing import PriceBook, compute_cost, is_peak, next_off_peak
 from cicada.platform.llm.types import Usage
 from tests.llm.support import ARK_MODEL, ark_raw_config, load, raw_config
 
@@ -47,6 +47,35 @@ def test_peak_is_judged_in_beijing_time_not_utc() -> None:
     assert is_peak(datetime(2026, 12, 13, 22, 0, tzinfo=UTC), TABLE, CONFIG.pricing) is False
     # UTC 周日 18:00（周一北京 02:00）之后、UTC 周一 01:00 = 北京周一 09:00：高峰
     assert is_peak(datetime(2026, 12, 14, 1, 0, tzinfo=UTC), TABLE, CONFIG.pricing) is True
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        (beijing(9, 8, 59), beijing(9, 8, 59)),  # 不在高峰：原样返回
+        (beijing(9, 9, 0), beijing(9, 12, 0)),
+        (beijing(9, 11, 59, 59), beijing(9, 12, 0)),
+        (beijing(9, 14, 30), beijing(9, 18, 0)),
+        (beijing(12, 10, 0), beijing(12, 10, 0)),  # 周六
+    ],
+)
+def test_next_off_peak(moment: datetime, expected: datetime) -> None:
+    assert next_off_peak(moment, TABLE, CONFIG.pricing) == expected
+
+
+def test_next_off_peak_keeps_timezone_and_skips_adjacent_windows() -> None:
+    raw = raw_config()
+    raw["pricing"]["peak_schedules"]["deepseek"].append(
+        {"days": ["wed"], "start": "12:00", "end": "13:00"}
+    )
+    config = load(raw)
+    table = config.pricing.tables["deepseek-flash"]
+    utc_moment = beijing(9, 10).astimezone(UTC)
+    result = next_off_peak(utc_moment, table, config.pricing)
+    assert result == beijing(9, 13)
+    assert result.tzinfo is UTC
+    flat = CONFIG.pricing.tables["qwen3-embedding-8b"]
+    assert next_off_peak(beijing(9, 10), flat, CONFIG.pricing) == beijing(9, 10)
 
 
 def test_holiday_is_off_peak() -> None:

@@ -11,6 +11,7 @@
 | ``POST /records/{record_id}/retry`` | 重试加工 |
 | ``GET /records/{record_id}/file`` | 下载原文件（不套统一响应体） |
 | ``GET /records/{record_id}/thumbnail`` | 图片的缩略图（长边 480 像素，不套统一响应体） |
+| ``GET /records/{record_id}/preview`` | 图片的预览（长边 2048 像素的 JPEG，HEIC 原图在电脑浏览器上看这个；不套统一响应体） |
 | ``POST /records/{record_id}/reminder-suggestions/{suggestion_id}/accept`` | 采纳提醒建议 |
 """
 
@@ -105,6 +106,7 @@ class RecordsRoutes:
     retry: RetryProcessing
     get_file: GetRecordFile
     get_thumbnail: GetRecordThumbnail
+    get_preview: GetRecordThumbnail
     accept_suggestion: AcceptReminderSuggestion
     max_upload_bytes: int
 
@@ -315,6 +317,19 @@ def build_router(routes: RecordsRoutes) -> APIRouter:
         path = await routes.get_thumbnail(record_id)
         response = file_download_response(
             path, mime="image/jpeg", filename=f"thumbnail-{record_id}.jpg"
+        )
+        response.headers["Cache-Control"] = THUMBNAIL_CACHE_CONTROL
+        return response
+
+    @router.get(
+        "/{record_id}/preview",
+        summary="图片的预览（长边 2048 像素的 JPEG；出错时返回统一响应体）",
+        response_class=FileResponse,
+    )
+    async def download_preview(record_id: RecordIdPath) -> FileResponse:
+        path = await routes.get_preview(record_id)
+        response = file_download_response(
+            path, mime="image/jpeg", filename=f"preview-{record_id}.jpg"
         )
         response.headers["Cache-Control"] = THUMBNAIL_CACHE_CONTROL
         return response

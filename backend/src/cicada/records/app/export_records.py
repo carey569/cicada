@@ -25,6 +25,7 @@ EXTENSIONS: dict[str, str] = {
     "image/apng": "png",
     "image/webp": "webp",
     "image/gif": "gif",
+    "image/heic": "heic",
     "video/webm": "webm",
     "video/mp4": "mp4",
     "audio/mp4": "m4a",

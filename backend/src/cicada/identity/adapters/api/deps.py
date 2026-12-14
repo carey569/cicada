@@ -10,6 +10,8 @@ from cicada.identity.domain.errors import SessionInvalidError
 
 SESSION_STATE_KEY = "cicada_session"
 """中间件把 ``VerifiedSession`` 放在 ``scope["state"]`` 的这个键下。"""
+DEVICE_STATE_KEY = "cicada_device"
+"""设备接口：中间件把 ``VerifiedDevice`` 放在 ``scope["state"]`` 的这个键下。"""
 
 
 def current_session(request: Request) -> VerifiedSession:

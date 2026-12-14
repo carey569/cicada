@@ -60,15 +60,32 @@ def effective_captured_at(
 
 
 async def add_record_and_enqueue(
-    uow: UnitOfWork, record: Record, *, now: datetime, config: RecordsConfig
+    uow: UnitOfWork,
+    record: Record,
+    *,
+    now: datetime,
+    config: RecordsConfig,
+    priority: int = 0,
+    run_after: datetime | None = None,
 ) -> Record:
-    """在调用方的事务里写记录、入队加工任务、写 ``records.record.created`` 事件（不提交）。"""
+    """在调用方的事务里写记录、入队加工任务、写 ``records.record.created`` 事件（不提交）。
+
+    Args:
+        uow: 调用方的事务。
+        record: 新记录。
+        now: 当前时间。
+        config: records 配置。
+        priority: 加工任务的优先级（大的先做）；手动记录用默认的 0，相册同步来的照片更低。
+        run_after: 加工任务最早的开始时间；None 表示马上。
+    """
     added = await uow.records.add(record)
     assert added.id is not None  # noqa: S101  仓储插入后一定有 ID
     await uow.jobs.enqueue(
         PROCESS_JOB,
         {"record_id": str(added.id)},
+        run_after=run_after,
         dedupe_key=process_dedupe_key(added.id),
+        priority=priority,
         max_attempts=config.process_max_attempts,
     )
     await uow.events.append(
@@ -79,7 +96,8 @@ async def add_record_and_enqueue(
             "kind": added.kind.value,
             "origin": added.origin.value,
             "hasFile": added.file_id is not None,
-            "offline": now - added.captured_at > OFFLINE_THRESHOLD,
+            "offline": added.origin is not RecordOrigin.PHOTO_SYNC
+            and now - added.captured_at > OFFLINE_THRESHOLD,
         },
     )
     return added

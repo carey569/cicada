@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-11
+- 最后更新：2026-12-14（原图上传接收 HEIC）
 - 状态：评审中
 
 对应总方案 [§4.1、§4.2、§4.4（SSE 事件）、§4.5](2026-12-07-cicada-design.md)。共用约定见 [详细设计索引](2026-12-07-detailed-design-index.md)，分层和依赖规则见 [前端架构规范](../standards/2026-12-07-frontend-architecture.md)，写法见 [TypeScript 编码规范](../standards/2026-12-07-typescript-coding-standards.md)。本文路径都相对 `frontend/`。
@@ -699,7 +699,7 @@ export async function compressImage(file: File, maxEdge = 2048, quality = 0.85):
 - 长边 ≤ 2048 且文件小于 2 MB 时不处理；GIF 不处理（保留动图）。
 - 压缩后比原文件还大时，用原文件。
 - 解码失败（如部分浏览器不支持 HEIC）时原样上传，由后端处理。
-- **原图**：保存附件面板里有照片时显示「原图（总大小）」勾选框。勾选后 JPEG、PNG、WebP、GIF 不压缩，原文件（含 EXIF 里的拍摄信息和定位）原样上传；HEIC 等服务器不接收的类型仍走压缩。选择记在 `localStorage`（键 `cicada.capture.original-photos`），下次默认沿用。原图同样受 50 MB、5000 万像素的上限约束。2026-12-11 用户确认原图完整保留，包括定位。
+- **原图**：保存附件面板里有照片时显示「原图（总大小）」勾选框。勾选后 JPEG、PNG、WebP、GIF、HEIC 不压缩，原文件（含 EXIF 里的拍摄信息和定位）原样上传；其它服务器不接收的类型仍走压缩（2026-12-14 起服务器接收 HEIC，见 [iOS 相册同步设计](2026-12-14-ios-photo-sync-design.md) §3.3）。选择记在 `localStorage`（键 `cicada.capture.original-photos`），下次默认沿用。原图同样受 50 MB、5000 万像素的上限约束。2026-12-11 用户确认原图完整保留，包括定位。
 
 ### 5.4 离线暂存队列
 

@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-10
+- 最后更新：2026-12-14（HEIC 入白名单、设备令牌，见 iOS 相册同步设计）
 - 状态：评审中
 
 对应总方案 [§1.3 设计原则 6](2026-12-07-cicada-design.md)、§4.3（抓链接防 SSRF、大小限制）、§4.7、§13；共用约定见 [详细设计索引](2026-12-07-detailed-design-index.md)。
@@ -624,7 +624,7 @@ def is_public_address(raw: str) -> bool:
    | 类别 | 允许的真实类型 | 补充检查 |
    |---|---|---|
    | 音频 | WebM、MP4 / M4A、Ogg、WAV、MP3 | 时长由记录文档在转码前用 ffprobe 检查（≤ 20 分钟，超出 `AUDIO_TOO_LONG`） |
-   | 图片 | JPEG、PNG、WebP、GIF | Pillow 打开前设置像素上限（建议 5000 万像素），超出拒绝，防解压炸弹。前端已把照片压缩成 JPEG，HEIC 不在白名单（见待定问题 4） |
+   | 图片 | JPEG、PNG、WebP、GIF、HEIC | Pillow 打开前设置像素上限（建议 5000 万像素），超出拒绝，防解压炸弹。HEIC 由 pillow-heif 解码（2026-12-14 起，见待定问题 4） |
    | 文档 | PDF、DOCX、TXT、MD | PDF：文件头 `%PDF-`，页数和渲染页数由记录文档限制。DOCX：本质是 zip，解压前检查条目数（≤ 1000）和解压后总大小（≤ 100 MB），必须含 `word/document.xml`。TXT / MD：必须能按 UTF-8 解码、不含 NUL 字节 |
 
 4. **存储路径**：按内容的 SHA-256 命名（由平台层的文件存储负责），**永远不用客户端给的文件名拼路径**。原始文件名只存进 `files.original_name`，长度截到 255，去掉路径分隔符和控制字符。
@@ -823,6 +823,6 @@ def wrap_untrusted(text: str, *, source: str, record_id: str | None = None) -> s
 1. **JWT 密钥放哪里**：总方案 §4.7 写的是「JWT 密钥只放 `.env`」，共用约定第 2 节写的是「`identity.jwt_secret` 首次启动生成，可由环境变量覆盖」。本文按共用约定写，环境变量优先。建议统一为共用约定的做法：首次部署少一步手动操作，数据库备份本身是加密的。需要你确认后，同步修改总方案 §4.7。
 2. **新增 `settings` 键 `identity.session_epoch`**：用于「退出所有设备」和改密码后吊销旧会话。共用约定第 2 节的键表里还没有，需要补上。
 3. **导出前是否再次输入密码**：建议 `POST /api/v1/exports` 的请求体带 `password`，由 identity 提供一个 `ConfirmPassword` 用例校验（同样计入登录限流）。这会改变导出接口的请求格式，需要你决定；导出接口归属的文档要同步。
-4. **HEIC 照片**：前端在上传前把照片重新编码成 JPEG，所以后端白名单不含 HEIC。如果希望保留原图（例如通过「选文件」直接上传 iPhone 原图），需要加 pillow-heif 依赖并把 HEIC 加入白名单。
+4. **HEIC 照片**：~~前端在上传前把照片重新编码成 JPEG，所以后端白名单不含 HEIC。~~ 已解决（2026-12-14）：iPhone 相册同步要传原图，白名单加入 HEIC，用 pillow-heif 解码；记录详情页用 `/records/{id}/preview` 显示转好的 JPEG。见 [iOS 相册同步设计](2026-12-14-ios-photo-sync-design.md)。
 5. **锁屏隐私**：提醒推送的标题会显示在手机锁屏上。是否提供一个「推送只显示『你有一个提醒』」的隐私开关，由提醒与推送文档决定。
 6. **网页上改密码**：本文只提供命令行改密码。如果你希望在「我」页面里也能改，需要新增 `POST /api/v1/auth/password`（旧密码 + 新密码），并计入登录限流。

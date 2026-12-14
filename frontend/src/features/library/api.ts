@@ -40,6 +40,13 @@ function thumbnailUrl(recordId: string): string {
   return absoluteFileUrl(`/api/v1/records/${encodeURIComponent(recordId)}/thumbnail`);
 }
 
+/** 图片记录的预览（长边 2048 像素的 JPEG），HEIC 原图在页面里显示这个。 */
+function previewUrl(recordId: string): string {
+  return absoluteFileUrl(`/api/v1/records/${encodeURIComponent(recordId)}/preview`);
+}
+
+const NEEDS_PREVIEW_MIMES: ReadonlySet<string> = new Set(['image/heic']);
+
 function fallbackTitle(dto: RecordDto): string {
   const text = dto.note.trim() || dto.rawText.trim();
   if (text !== '') return Array.from(text).slice(0, TITLE_FALLBACK_CHARS).join('');
@@ -69,6 +76,9 @@ export function toRecordItem(dto: RecordDto | SearchItemDto): RecordItem {
     file: dto.file
       ? {
           url: absoluteFileUrl(dto.file.url),
+          displayUrl: NEEDS_PREVIEW_MIMES.has(dto.file.mime)
+            ? previewUrl(dto.id)
+            : absoluteFileUrl(dto.file.url),
           mime: dto.file.mime,
           name: dto.file.name ?? '文件',
           size: dto.file.size,

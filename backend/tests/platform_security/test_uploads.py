@@ -70,6 +70,7 @@ SAMPLES: dict[str, tuple[bytes, str, UploadCategory]] = {
     "png": (image_bytes("PNG"), "image/png", UploadCategory.IMAGE),
     "gif": (image_bytes("GIF"), "image/gif", UploadCategory.IMAGE),
     "webp": (image_bytes("WEBP"), "image/webp", UploadCategory.IMAGE),
+    "heic": (image_bytes("HEIF"), "image/heic", UploadCategory.IMAGE),
     "pdf": (b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n", "application/pdf", UploadCategory.DOCUMENT),
     "docx": (docx_bytes(), DOCX_MIME, UploadCategory.DOCUMENT),
     "txt": ("第一行\n第二行 plain text\n".encode(), "text/plain", UploadCategory.DOCUMENT),

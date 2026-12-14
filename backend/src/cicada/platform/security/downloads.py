@@ -29,6 +29,7 @@ INLINE_MIMES: frozenset[str] = frozenset(
         "image/apng",
         "image/webp",
         "image/gif",
+        "image/heic",
         # 浏览器录音的容器（上传白名单里只作为音频接受）
         "video/webm",
         "video/mp4",

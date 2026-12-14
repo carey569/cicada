@@ -40,6 +40,33 @@ def is_peak(at: datetime, table: PricingTable | None, pricing: Pricing) -> bool:
     )
 
 
+def next_off_peak(at: datetime, table: PricingTable | None, pricing: Pricing) -> datetime:
+    """``at`` 不在高峰时返回 ``at``；在高峰时返回所在高峰时段结束的时刻（相邻的时段一并跳过）。
+
+    用来把可以晚点做的模型调用（如补传的历史照片）排到非高峰时段。返回值与 ``at`` 同时区。
+    """
+    if at.tzinfo is None:
+        raise ValueError("高峰判定需要带时区的时间")
+    if table is None or table.schedule is None:
+        return at
+    zone = ZoneInfo(pricing.timezone)
+    windows = pricing.peak_schedules.get(table.schedule, [])
+    moment = at
+    for _ in range(len(windows) + 1):
+        if not is_peak(moment, table, pricing):
+            return moment
+        local = moment.astimezone(zone)
+        weekday = WEEKDAYS[local.weekday()]
+        now_time = local.time().replace(tzinfo=None)
+        end = max(
+            window.end
+            for window in windows
+            if weekday in window.days and window.start <= now_time < window.end
+        )
+        moment = datetime.combine(local.date(), end, tzinfo=zone).astimezone(at.tzinfo)
+    return moment
+
+
 def _prices(table: PricingTable, peak: bool) -> PriceSet | None:
     if table.schedule is None:
         return table.flat
@@ -117,6 +144,10 @@ class PriceBook:
     def is_peak(self, provider: str, model: str, at: datetime) -> bool:
         """调用开始时刻是否处于该模型的高峰时段。"""
         return is_peak(at, self.table_for(provider, model), self._config.pricing)
+
+    def next_off_peak(self, provider: str, model: str, at: datetime) -> datetime:
+        """从 ``at`` 起该模型最早的非高峰时刻（``at`` 不在高峰时就是 ``at``）。"""
+        return next_off_peak(at, self.table_for(provider, model), self._config.pricing)
 
     def cost(
         self,

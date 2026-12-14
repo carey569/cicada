@@ -336,6 +336,27 @@ class SqlRecordRepository:
         ).scalar_one_or_none()
         return None if row is None else to_record(row)
 
+    async def find_deleted_by_file(self, file_id: int) -> Record | None:
+        """引用这个文件、已删除的最新一条记录。"""
+        row = (
+            await self._session.execute(
+                select(RecordRow)
+                .where(RecordRow.file_id == file_id, RecordRow.deleted_at.is_not(None))
+                .order_by(RecordRow.deleted_at.desc(), RecordRow.id.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return None if row is None else to_record(row)
+
+    async def known_idempotency_keys(self, keys: Sequence[str]) -> set[str]:
+        """这些幂等键里已经有记录的（含已删除的）。"""
+        if not keys:
+            return set()
+        rows = await self._session.execute(
+            select(RecordRow.idempotency_key).where(RecordRow.idempotency_key.in_(list(keys)))
+        )
+        return {str(key) for key in rows.scalars() if key is not None}
+
     async def save(self, record: Record) -> None:
         """保存可变字段（原文、类型、URL、文件、记下时间不会被改）。"""
         if record.id is None:
@@ -358,6 +379,8 @@ class SqlRecordRepository:
             stmt = stmt.where(RecordRow.captured_at < query.until)
         if query.statuses:
             stmt = stmt.where(RecordRow.status.in_([s.value for s in query.statuses]))
+        if query.exclude_origins:
+            stmt = stmt.where(RecordRow.origin.not_in([o.value for o in query.exclude_origins]))
         return stmt
 
     async def list_page(self, query: RecordListQuery) -> RecordPage:

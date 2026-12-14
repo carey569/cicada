@@ -1,6 +1,9 @@
 """identity 的「异常 → (HTTP 状态, 错误码)」登记。"""
 
 from cicada.identity.domain.errors import (
+    DeviceNotFoundError,
+    DeviceTokenInvalidError,
+    InvalidDeviceNameError,
     LoginFailedError,
     LoginThrottledError,
     PasswordNotSetError,
@@ -23,4 +26,7 @@ ERROR_CODES: dict[type[Exception], tuple[int, str]] = {
     WeakPasswordError: (400, "INVALID_ARGUMENT"),
     SessionInvalidError: (401, "UNAUTHENTICATED"),
     CsrfCheckFailedError: (403, "CSRF_CHECK_FAILED"),
+    DeviceTokenInvalidError: (401, "UNAUTHENTICATED"),
+    DeviceNotFoundError: (404, "DEVICE_NOT_FOUND"),
+    InvalidDeviceNameError: (400, "INVALID_ARGUMENT"),
 }

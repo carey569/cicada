@@ -31,6 +31,7 @@ from cicada.platform.security.ssrf import SsrfPolicy
 from cicada.platform.wakeup import CronEntry
 from cicada.records.adapters.api.albums import AlbumsRoutes, build_albums_router
 from cicada.records.adapters.api.errors import ERROR_CODES
+from cicada.records.adapters.api.photo_sync import PhotoSyncRoutes, build_photo_sync_router
 from cicada.records.adapters.api.router import RecordsRoutes, build_router
 from cicada.records.adapters.cli import RecordsReindexer
 from cicada.records.adapters.db.search_index import PgSearchIndex
@@ -41,9 +42,14 @@ from cicada.records.adapters.llm.album_planner import ModelAlbumPlanner
 from cicada.records.adapters.llm.embedder import RouterEmbedder
 from cicada.records.adapters.llm.enricher import ModelEnricher
 from cicada.records.adapters.llm.image_reader import VisionImageReader
+from cicada.records.adapters.llm.off_peak import VisionOffPeakPlanner
 from cicada.records.adapters.llm.transcriber import RouterTranscriber
 from cicada.records.adapters.media.ffmpeg import FfmpegTranscoder
-from cicada.records.adapters.media.photos import CachedThumbnailMaker, PillowPhotoInspector
+from cicada.records.adapters.media.photos import (
+    PREVIEW_SIDE,
+    CachedThumbnailMaker,
+    PillowPhotoInspector,
+)
 from cicada.records.adapters.reminders import RemindersGateway
 from cicada.records.adapters.search.jieba_tokenizer import JiebaTokenizer
 from cicada.records.adapters.user import SettingsUserContext
@@ -69,6 +75,7 @@ from cicada.records.app.get_record import GetRecord
 from cicada.records.app.get_record_file import GetRecordFile
 from cicada.records.app.get_thumbnail import GetRecordThumbnail
 from cicada.records.app.list_records import ListRecords
+from cicada.records.app.photo_sync import LookupSyncedPhotos, SyncPhoto
 from cicada.records.app.ports import (
     ORGANIZE_ALBUMS_JOB,
     PROCESS_JOB,
@@ -138,6 +145,7 @@ class RecordsSettings(BaseSettings):
     albums_cron: str = "30 2 * * *"
     """每天整理照片的时间（用户时区；默认凌晨，DeepSeek 非高峰）。"""
     albums_max_photos_per_run: int = 600
+    albums_max_rounds_per_run: int = 10
     albums_batch_size: int = 150
 
     def to_config(self) -> RecordsConfig:
@@ -167,6 +175,7 @@ class RecordsSettings(BaseSettings):
             process_max_attempts=self.process_max_attempts,
             deleted_retention=timedelta(days=self.deleted_retention_days),
             albums_max_photos_per_run=self.albums_max_photos_per_run,
+            albums_max_rounds_per_run=self.albums_max_rounds_per_run,
             albums_batch_size=self.albums_batch_size,
         )
 
@@ -340,6 +349,7 @@ def make_builder(
             retry=RetryProcessing(uow, reminders, config),
             get_file=GetRecordFile(uow, files),
             get_thumbnail=GetRecordThumbnail(uow, CachedThumbnailMaker(ctx.files)),
+            get_preview=GetRecordThumbnail(uow, CachedThumbnailMaker(ctx.files, side=PREVIEW_SIDE)),
             accept_suggestion=AcceptReminderSuggestion(uow, reminders, reminders),
             max_upload_bytes=config.max_file_bytes,
         )
@@ -351,9 +361,18 @@ def make_builder(
             dissolve=DissolveAlbum(uow, words),
             organize=StartOrganizeAlbums(uow),
         )
+        photo_sync = PhotoSyncRoutes(
+            lookup=LookupSyncedPhotos(uow),
+            sync=SyncPhoto(uow, files, clk, VisionOffPeakPlanner(llm), config),
+            max_upload_bytes=config.max_file_bytes,
+        )
         return DomainModule(
             name=MODULE_NAME,
-            routers=[build_router(routes), build_albums_router(albums)],
+            routers=[
+                build_router(routes),
+                build_albums_router(albums),
+                build_photo_sync_router(photo_sync),
+            ],
             job_handlers=[
                 JobHandler(
                     type=PROCESS_JOB,

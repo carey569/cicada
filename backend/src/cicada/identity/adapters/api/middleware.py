@@ -4,17 +4,19 @@
 响应也带 ``requestId``。处理顺序：
 
 1. 写请求（非 GET / HEAD / OPTIONS）做 CSRF 检查，失败 → 403 ``CSRF_CHECK_FAILED``。
-2. 免会话名单（只有登录接口和两个健康检查）直接放行。
-3. 其它**所有**路径（默认拒绝，不只是 ``/api/``）都要有效会话：
+2. 免会话名单（只有登录、设备登录和两个健康检查）直接放行。
+3. 设备接口（``/api/v1/photo-sync/``）只认设备令牌（``Authorization: Bearer``），不认 Cookie：
+   令牌无效、已撤销或没有这个接口的权限 → 401 ``UNAUTHENTICATED``；成功 → 设备放进 ``scope["state"]``。
+4. 其它**所有**路径（默认拒绝，不只是 ``/api/``）都要有效会话：
    没有 Cookie 或校验失败 → 401 ``UNAUTHENTICATED``（带了无效 Cookie 时同时清除它）；
    成功 → 会话放进 ``scope["state"]``，需要续期时在响应开始时追加 ``Set-Cookie``。
-4. 所有响应没有 ``Cache-Control`` 时补上 ``no-store``（下游已设置的不覆盖，如文件下载）。
+5. 所有响应没有 ``Cache-Control`` 时补上 ``no-store``（下游已设置的不覆盖，如文件下载）。
 
 WebSocket 目前没有任何接口，一律拒绝；以后要加时在这里补上会话 + Origin 校验。
 """
 
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import HTTPConnection
@@ -22,9 +24,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cicada.identity.adapters.api.cookies import SessionCookie
 from cicada.identity.adapters.api.csrf import CsrfPolicy
-from cicada.identity.adapters.api.deps import SESSION_STATE_KEY
+from cicada.identity.adapters.api.deps import DEVICE_STATE_KEY, SESSION_STATE_KEY
+from cicada.identity.adapters.api.devices import DEVICES_PATH
+from cicada.identity.app.devices import VerifyDeviceToken
 from cicada.identity.app.verify_session import VerifiedSession, VerifySession
-from cicada.identity.domain.errors import SessionInvalidError
+from cicada.identity.domain.devices import DeviceScope
+from cicada.identity.domain.errors import DeviceTokenInvalidError, SessionInvalidError
 from cicada.platform.api import error_response
 from cicada.platform.health import LIVE_PATH, READY_PATH
 
@@ -35,11 +40,15 @@ LOGIN_PATH = "/api/v1/auth/login"
 SESSION_EXEMPT: frozenset[tuple[str, str]] = frozenset(
     {
         ("POST", LOGIN_PATH),
+        ("POST", DEVICES_PATH),
         ("GET", LIVE_PATH),
         ("GET", READY_PATH),
     }
 )
-"""免会话名单：(方法, 路径)。只有登录本身和健康检查。"""
+"""免会话名单：(方法, 路径)。只有登录本身（网页登录、设备登录）和健康检查。"""
+
+DEVICE_PATHS: Mapping[str, DeviceScope] = {"/api/v1/photo-sync/": DeviceScope.PHOTO_SYNC}
+"""只认设备令牌的路径前缀 → 需要的权限。"""
 
 CSRF_FAILED_MESSAGE = "请求来源校验失败，请刷新页面后重试"
 WEBSOCKET_POLICY_VIOLATION = 1008
@@ -55,13 +64,23 @@ class SessionMiddleware:
         verify: VerifySession,
         cookie: SessionCookie,
         csrf: CsrfPolicy,
+        verify_device: VerifyDeviceToken | None = None,
         exempt: Collection[tuple[str, str]] = SESSION_EXEMPT,
+        device_paths: Mapping[str, DeviceScope] = DEVICE_PATHS,
     ) -> None:
         self.app = app
         self.verify = verify
         self.cookie = cookie
         self.csrf = csrf
+        self.verify_device = verify_device
         self.exempt = frozenset(exempt)
+        self.device_paths = dict(device_paths)
+
+    def _device_scope(self, path: str) -> DeviceScope | None:
+        for prefix, scope in self.device_paths.items():
+            if path.startswith(prefix):
+                return scope
+        return None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """处理一次 ASGI 调用。"""
@@ -106,6 +125,22 @@ class SessionMiddleware:
             await self.app(scope, receive, send_wrapper)
             return
 
+        device_scope = self._device_scope(path)
+        if device_scope is not None:
+            bearer = _bearer_token(headers)
+            if bearer is None or self.verify_device is None:
+                await error_response(401, "UNAUTHENTICATED")(scope, receive, send_wrapper)
+                return
+            try:
+                device = await self.verify_device(bearer, device_scope)
+            except DeviceTokenInvalidError as err:
+                response = error_response(401, "UNAUTHENTICATED", str(err))
+                await response(scope, receive, send_wrapper)
+                return
+            scope.setdefault("state", {})[DEVICE_STATE_KEY] = device
+            await self.app(scope, receive, send_wrapper)
+            return
+
         token = self.cookie.read(HTTPConnection(scope).cookies)
         if token is None:
             await error_response(401, "UNAUTHENTICATED")(scope, receive, send_wrapper)
@@ -121,3 +156,12 @@ class SessionMiddleware:
 
         scope.setdefault("state", {})[SESSION_STATE_KEY] = verified
         await self.app(scope, receive, send_wrapper)
+
+
+def _bearer_token(headers: Headers) -> str | None:
+    """``Authorization: Bearer <令牌>`` 里的令牌；没有或格式不对时为 None。"""
+    scheme, _, token = headers.get("authorization", "").partition(" ")
+    token = token.strip()
+    if scheme.lower() != "bearer" or not token:
+        return None
+    return token

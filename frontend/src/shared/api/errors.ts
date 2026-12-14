@@ -48,6 +48,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   LOGIN_FAILED: '密码不正确',
   LOGIN_THROTTLED: '尝试次数太多，请稍后再试',
   PASSWORD_NOT_SET: '还没有设置密码，请在服务器上运行 cicada set-password',
+  DEVICE_NOT_FOUND: '这台设备已经撤销过了',
   CSRF_CHECK_FAILED: '请求校验失败，请刷新页面',
   // 客户端
   [CLIENT_ERROR.NETWORK_ERROR]: '网络连接失败',

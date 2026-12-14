@@ -1,7 +1,11 @@
-"""用例：时间线 / 库列表（``GET /records`` 不带 ``q``）：按 ``captured_at DESC, id DESC`` 分页。"""
+"""用例：时间线 / 库列表（``GET /records`` 不带 ``q``）：按 ``captured_at DESC, id DESC`` 分页。
+
+iPhone 相册自动同步来的照片可能有几千张，默认不出现在列表里，免得把文字记录淹没；
+类型筛选选了「图片」时才显示（iOS 相册同步设计 §3.5）。
+"""
 
 from ..domain.errors import InvalidRecordError
-from ..domain.model import normalize_tags
+from ..domain.model import RecordKind, RecordOrigin, normalize_tags
 from .ports import RecordListQuery, ReminderLookup, UnitOfWorkFactory
 from .views import RecordListResult, to_record_views
 
@@ -30,6 +34,7 @@ class ListRecords:
             since=query.since,
             until=query.until,
             statuses=query.statuses,
+            exclude_origins=() if RecordKind.IMAGE in query.kinds else (RecordOrigin.PHOTO_SYNC,),
             page=query.page,
             page_size=query.page_size,
         )

@@ -106,6 +106,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/devices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 有效的设备 */
+    get: operations['list_route_api_v1_devices_get'];
+    put?: never;
+    /** 用登录密码换设备令牌（令牌只返回这一次） */
+    post: operations['issue_device_api_v1_devices_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/devices/{device_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** 撤销设备 */
+    delete: operations['revoke_route_api_v1_devices__device_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/usage-stats': {
     parameters: {
       query?: never;
@@ -371,6 +406,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/records/{record_id}/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 图片的预览（长边 2048 像素的 JPEG；出错时返回统一响应体） */
+    get: operations['download_preview_api_v1_records__record_id__preview_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/records/{record_id}/reminder-suggestions/{suggestion_id}/accept': {
     parameters: {
       query?: never;
@@ -453,6 +505,40 @@ export interface paths {
     post?: never;
     /** 把一张照片移出相册（以后不再自动归组） */
     delete: operations['remove_photo_api_v1_albums__album_id__photos__record_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/photo-sync/lookup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 查询哪些照片服务器上已经有了 */
+    post: operations['lookup_api_v1_photo_sync_lookup_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/photo-sync/assets/{key}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** 上传一张原图（请求体是图片字节） */
+    put: operations['upload_asset_api_v1_photo_sync_assets__key__put'];
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -841,6 +927,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[DeviceListOut] */
+    ApiResponse_DeviceListOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['DeviceListOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[DissolveAlbumOut] */
     ApiResponse_DissolveAlbumOut_: {
       /**
@@ -857,6 +965,28 @@ export interface components {
       message: string;
       /** @description 业务数据；失败时为 null 或错误详情 */
       data?: components['schemas']['DissolveAlbumOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[IssuedDeviceOut] */
+    ApiResponse_IssuedDeviceOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['IssuedDeviceOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -901,6 +1031,28 @@ export interface components {
       message: string;
       /** @description 业务数据；失败时为 null 或错误详情 */
       data?: components['schemas']['LoginOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[LookupOut] */
+    ApiResponse_LookupOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['LookupOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -1262,6 +1414,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[SyncPhotoOut] */
+    ApiResponse_SyncPhotoOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['SyncPhotoOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[SystemStatusOut] */
     ApiResponse_SystemStatusOut_: {
       /**
@@ -1565,6 +1739,37 @@ export interface components {
       remindersKept: number;
     };
     /**
+     * DeviceListOut
+     * @description 有效的设备。
+     */
+    DeviceListOut: {
+      /** Items */
+      items: components['schemas']['DeviceOut'][];
+    };
+    /**
+     * DeviceOut
+     * @description 一个设备。
+     */
+    DeviceOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Scope
+       * @description 权限范围：photo_sync 只能同步照片
+       * @constant
+       */
+      scope: 'photo_sync';
+      /**
+       * Createdat
+       * Format: date-time
+       */
+      createdAt: string;
+      /** Lastusedat */
+      lastUsedAt: string | null;
+    };
+    /**
      * DissolveAlbumOut
      * @description 解散的结果。
      */
@@ -1632,6 +1837,50 @@ export interface components {
     HTTPValidationError: {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
+    };
+    /**
+     * IssueDeviceIn
+     * @description 用登录密码换设备令牌（iPhone 相册同步 App 登录）。
+     */
+    IssueDeviceIn: {
+      /**
+       * Password
+       * @description 登录密码
+       */
+      password: string;
+      /**
+       * Name
+       * @description 设备名，如「Carey 的 iPhone」
+       */
+      name: string;
+    };
+    /**
+     * IssuedDeviceOut
+     * @description 签发结果；``token`` 只返回这一次。
+     */
+    IssuedDeviceOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Scope
+       * @description 权限范围：photo_sync 只能同步照片
+       * @constant
+       */
+      scope: 'photo_sync';
+      /**
+       * Createdat
+       * Format: date-time
+       */
+      createdAt: string;
+      /** Lastusedat */
+      lastUsedAt: string | null;
+      /**
+       * Token
+       * @description 设备令牌，请求时放在 Authorization: Bearer 头里
+       */
+      token: string;
     };
     /**
      * JobsStatusOut
@@ -1724,6 +1973,25 @@ export interface components {
        * @default false
        */
       allDevices: boolean;
+    };
+    /**
+     * LookupIn
+     * @description 查询哪些照片已经同步过。
+     */
+    LookupIn: {
+      /**
+       * Keys
+       * @description 照片 key，最多 500 个
+       */
+      keys: string[];
+    };
+    /**
+     * LookupOut
+     * @description 服务器上已经有的照片 key（含在 Cicada 里删掉的）。
+     */
+    LookupOut: {
+      /** Known */
+      known: string[];
     };
     /**
      * MatchOut
@@ -1969,7 +2237,7 @@ export interface components {
        * Origin
        * @enum {string}
        */
-      origin: 'capture' | 'chat';
+      origin: 'capture' | 'chat' | 'photo_sync';
       /**
        * Rawtext
        * @description 原文（不可变）
@@ -2058,7 +2326,7 @@ export interface components {
        * Origin
        * @enum {string}
        */
-      origin: 'capture' | 'chat';
+      origin: 'capture' | 'chat' | 'photo_sync';
       /**
        * Rawtext
        * @description 原文（不可变）
@@ -2506,7 +2774,7 @@ export interface components {
        * Origin
        * @enum {string}
        */
-      origin: 'capture' | 'chat';
+      origin: 'capture' | 'chat' | 'photo_sync';
       /**
        * Rawtext
        * @description 原文（不可变）
@@ -2715,6 +2983,19 @@ export interface components {
        * @description 连续失败 5 次以上，需要在那台设备上重新开启推送
        */
       unhealthy: boolean;
+    };
+    /**
+     * SyncPhotoOut
+     * @description 一次上传的结果。
+     */
+    SyncPhotoOut: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'created' | 'exists' | 'skipped';
+      /** Recordid */
+      recordId: string | null;
     };
     /**
      * SystemStatusOut
@@ -3159,6 +3440,91 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApiResponse_NoneType_'];
+        };
+      };
+    };
+  };
+  list_route_api_v1_devices_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_DeviceListOut_'];
+        };
+      };
+    };
+  };
+  issue_device_api_v1_devices_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IssueDeviceIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_IssuedDeviceOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revoke_route_api_v1_devices__device_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 设备 ID */
+        device_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_NoneType_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };
@@ -3932,6 +4298,36 @@ export interface operations {
       };
     };
   };
+  download_preview_api_v1_records__record_id__preview_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 记录 ID */
+        record_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   accept_suggestion_api_v1_records__record_id__reminder_suggestions__suggestion_id__accept_post: {
     parameters: {
       query?: never;
@@ -4141,6 +4537,79 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApiResponse_RemovePhotoOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  lookup_api_v1_photo_sync_lookup_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LookupIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_LookupOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  upload_asset_api_v1_photo_sync_assets__key__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-Cicada-Taken-At'?: string | null;
+        'X-Cicada-File-Name'?: string | null;
+        'X-Cicada-Backfill'?: string | null;
+      };
+      path: {
+        /** @description 照片 key：localIdentifier 的 sha256 前 32 个十六进制字符 */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/octet-stream': string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_SyncPhotoOut_'];
         };
       };
       /** @description Validation Error */

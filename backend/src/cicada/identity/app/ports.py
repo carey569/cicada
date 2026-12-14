@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Protocol, Self
 
+from cicada.identity.domain.devices import DeviceToken
 from cicada.identity.domain.model import Credential, Session
 from cicada.identity.domain.throttle import AttemptStats
 
@@ -78,6 +79,38 @@ class LoginAttemptRepository(Protocol):
         ...
 
 
+class DeviceTokenRepository(Protocol):
+    """设备令牌（``device_tokens`` 表）。"""
+
+    async def add(self, device: DeviceToken) -> DeviceToken:
+        """新建，返回带 ID 的对象。"""
+        ...
+
+    async def find(self, device_id: int, *, for_update: bool = False) -> DeviceToken | None:
+        """按 ID 取（含已撤销的）。"""
+        ...
+
+    async def find_by_hash(self, token_hash: str) -> DeviceToken | None:
+        """按令牌哈希取（含已撤销的）。"""
+        ...
+
+    async def list_unrevoked(self) -> list[DeviceToken]:
+        """没被撤销的，按签发时间倒序。"""
+        ...
+
+    async def save(self, device: DeviceToken) -> None:
+        """保存使用时间、撤销时间、提醒时间。"""
+        ...
+
+
+class DeviceAlerts(Protocol):
+    """「同步停了」的提醒（推送到手机）。"""
+
+    async def send(self, *, title: str, body: str) -> bool:
+        """发送；至少送达一台设备时返回 True。"""
+        ...
+
+
 class Clock(Protocol):
     """时钟。"""
 
@@ -117,6 +150,11 @@ class UnitOfWork(Protocol):
         ...
 
     @property
+    def devices(self) -> DeviceTokenRepository:
+        """设备令牌。"""
+        ...
+
+    @property
     def events(self) -> EventLog:
         """事件日志（与业务数据同一事务）。"""
         ...
@@ -139,3 +177,6 @@ type UnitOfWorkFactory = Callable[[], UnitOfWork]
 
 type SessionIdFactory = Callable[[], str]
 """生成会话 ID（JWT 的 jti）。"""
+
+type TokenFactory = Callable[[], str]
+"""生成设备令牌的明文。"""

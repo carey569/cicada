@@ -49,7 +49,7 @@ export function RecordContentView({
             aria-label="查看大图"
           >
             <img
-              src={record.file.url}
+              src={record.file.displayUrl}
               alt={record.title}
               className="max-h-80 w-full object-contain"
             />
@@ -61,10 +61,19 @@ export function RecordContentView({
             placement="dialog"
           >
             <img
-              src={record.file.url}
+              src={record.file.displayUrl}
               alt={record.title}
               className="max-h-[75dvh] w-full object-contain"
             />
+            {record.file.displayUrl !== record.file.url && (
+              <a
+                href={record.file.url}
+                download={record.file.name}
+                className="mt-2 block text-sm text-primary underline"
+              >
+                下载原图
+              </a>
+            )}
             <Button variant="secondary" onClick={() => setImageOpen(false)} className="mt-3">
               关闭
             </Button>

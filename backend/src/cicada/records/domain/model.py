@@ -54,6 +54,8 @@ class RecordOrigin(StrEnum):
     """「记」页（含离线补传）。"""
     CHAT = "chat"
     """对话里 agent 的 save_record 工具。"""
+    PHOTO_SYNC = "photo_sync"
+    """iPhone 相册自动同步（iOS App）。「库」列表默认不显示，见 iOS 相册同步设计 §3.5。"""
 
 
 class ContentSource(StrEnum):
@@ -311,7 +313,7 @@ def reuse_vocabulary(tags: Iterable[str], vocabulary: Iterable[str]) -> list[str
 
 def kind_for_mime(mime: str) -> RecordKind:
     """按真实类型决定文件记录的类型（详细设计 §6.5）。"""
-    if mime in ("image/jpeg", "image/png", "image/apng", "image/webp", "image/gif"):
+    if mime in ("image/jpeg", "image/png", "image/apng", "image/webp", "image/gif", "image/heic"):
         return RecordKind.IMAGE
     if mime.startswith("audio/") or mime in ("video/webm", "video/mp4"):
         return RecordKind.AUDIO

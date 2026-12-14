@@ -28,6 +28,8 @@ DATETIME_ORIGINAL = 0x9003
 OFFSET_TIME_ORIGINAL = 0x9011
 HASH_SIZE = 8
 THUMB_SIDE = 480
+PREVIEW_SIDE = 2048
+"""预览图的长边（记录详情页显示 HEIC 原图时用）。"""
 THUMB_QUALITY = 80
 THUMB_DIR = "thumbs"
 _EXIF_TIME = re.compile(r"^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})")

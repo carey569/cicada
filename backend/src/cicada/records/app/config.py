@@ -39,7 +39,9 @@ class RecordsConfig:
     """删除记录后原文件保留多久（之后由每日维护清理）。"""
     reindex_batch_size: int = 200
     albums_max_photos_per_run: int = 600
-    """每次整理最多登记多少张新照片（多出的留给下一次）。"""
+    """每一轮整理最多登记多少张新照片。"""
+    albums_max_rounds_per_run: int = 10
+    """一次整理任务最多连续整理几轮（补传几千张历史照片时一晚整理完，多出的留给下一次）。"""
     albums_batch_size: int = 150
     """每次交给模型的最多照片数。"""
     albums_loose_window: timedelta = timedelta(days=3)

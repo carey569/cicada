@@ -173,6 +173,20 @@ def test_image_preprocessing_strips_exif_rotates_and_resizes() -> None:
         to_model_jpeg(b"not an image")
 
 
+def test_image_preprocessing_accepts_heic_and_drops_exif() -> None:
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[0x8769] = {0x9003: "2026:11:20 09:30:00"}
+    out = io.BytesIO()
+    Image.new("RGB", (3000, 1000), (20, 120, 220)).save(out, format="HEIF", exif=exif.tobytes())
+    jpeg = to_model_jpeg(out.getvalue())
+    with Image.open(io.BytesIO(jpeg)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (2048, 683)
+        assert not image.getexif()
+
+
 async def test_image_reader_sends_jpeg_and_parses_output(router: ModelRouter) -> None:
     fake_chat(router).script(
         [{"ocr_text": "白板文字", "description": "一块白板", "image_type": "WhiteBoard?"}]

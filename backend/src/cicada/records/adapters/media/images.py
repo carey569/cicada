@@ -6,6 +6,10 @@ import warnings
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from cicada.platform.images import enable_heif
+
+enable_heif()
+
 MAX_SIDE = 2048
 JPEG_QUALITY = 85
 MAX_PIXELS = 50_000_000

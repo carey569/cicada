@@ -1,6 +1,6 @@
 import { download, request } from '../../shared/api/client';
 import type { components } from '../../shared/api/schema';
-import type { ExportProgress, PushDevice, TestPushOutcome, UsageStats } from './model';
+import type { ExportProgress, PushDevice, SyncDevice, TestPushOutcome, UsageStats } from './model';
 
 type VapidPublicKeyDto = components['schemas']['VapidPublicKeyOut'];
 type CreatePushSubscriptionRequest = components['schemas']['SubscribeIn'];
@@ -9,8 +9,12 @@ type PushSubscriptionListPageDto = components['schemas']['Page_SubscriptionOut_'
 type TestPushResultDto = components['schemas']['PushTestOut'];
 type UsageStatsDto = components['schemas']['UsageStatsOut'];
 type ExportRequest = components['schemas']['ExportRequest'];
+type DeviceListDto = components['schemas']['DeviceListOut'];
 
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 和服务器一样：超过 3 天没联系就算同步停了 */
+const SYNC_IDLE_DAYS = 3;
 
 /** GET /api/v1/push-subscriptions/vapid-public-key */
 export async function fetchVapidKey(): Promise<string> {
@@ -110,4 +114,27 @@ export async function exportAll(
     signal,
     onProgress: (loaded, total) => onProgress({ loaded, total }),
   });
+}
+
+/** GET /api/v1/devices：同步照片的设备（已撤销的不返回） */
+export async function fetchSyncDevices(signal?: AbortSignal): Promise<SyncDevice[]> {
+  const dto = await request<DeviceListDto>('/api/v1/devices', { signal });
+  const now = Date.now();
+  return dto.items.map((item) => {
+    const createdAt = new Date(item.createdAt);
+    const lastUsedAt = item.lastUsedAt === null ? undefined : new Date(item.lastUsedAt);
+    const idleDays = Math.floor((now - (lastUsedAt ?? createdAt).getTime()) / DAY_MS);
+    return {
+      id: item.id,
+      name: item.name,
+      createdAt,
+      lastUsedAt,
+      idleDays: idleDays >= SYNC_IDLE_DAYS ? idleDays : undefined,
+    };
+  });
+}
+
+/** DELETE /api/v1/devices/{device_id}：撤销后那台设备要重新登录才能继续同步 */
+export async function revokeSyncDevice(id: string): Promise<void> {
+  await request<null>(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

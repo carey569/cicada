@@ -37,3 +37,21 @@ class SessionInvalidError(IdentityError):
 
     def __init__(self, reason: str = "未登录或登录已失效") -> None:
         super().__init__(reason)
+
+
+class DeviceTokenInvalidError(IdentityError):
+    """设备令牌无效：不存在、已撤销、所有设备已下线过，或没有这个接口的权限。"""
+
+    def __init__(self) -> None:
+        super().__init__("设备未登录或已被撤销，请在 App 里重新登录")
+
+
+class DeviceNotFoundError(IdentityError):
+    """设备不存在或已撤销。"""
+
+    def __init__(self) -> None:
+        super().__init__("设备不存在或已撤销")
+
+
+class InvalidDeviceNameError(IdentityError):
+    """设备名不合格。"""

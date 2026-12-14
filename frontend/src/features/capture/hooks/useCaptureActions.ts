@@ -16,12 +16,13 @@ function jpegName(name: string): string {
   return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
 }
 
-/** 服务器能直接接收的图片类型：选「原图」时原样上传；其它类型（如 HEIC）仍转成 JPEG。 */
+/** 服务器能直接接收的图片类型：选「原图」时原样上传（含 iPhone 的 HEIC）；其它类型仍转成 JPEG。 */
 const ORIGINAL_IMAGE_TYPES: ReadonlySet<string> = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
   'image/gif',
+  'image/heic',
 ]);
 
 export interface SaveFileOptions {

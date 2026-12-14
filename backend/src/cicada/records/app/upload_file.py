@@ -3,7 +3,7 @@
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..domain.errors import IdempotencyConflictError, InvalidRecordError
 from ..domain.model import FileInfo, Record, RecordKind, RecordOrigin
@@ -38,6 +38,21 @@ class UploadFileCommand:
     idempotency_key: str | None = None
     origin: RecordOrigin = RecordOrigin.CAPTURE
     taken_at: datetime | None = None
+
+
+def effective_taken_at(
+    taken_at: datetime | None, now: datetime, tolerance: timedelta
+) -> datetime | None:
+    """拍摄时间：比现在晚超过容差（相机或手机时钟不对）的不用。
+
+    Raises:
+        InvalidRecordError: 没带时区。
+    """
+    if taken_at is None:
+        return None
+    if taken_at.utcoffset() is None:
+        raise InvalidRecordError("takenAt 必须带时区")
+    return taken_at if taken_at <= now + tolerance else None
 
 
 class UploadFile:
@@ -87,14 +102,7 @@ class UploadFile:
         captured_at = effective_captured_at(
             cmd.captured_at, now, self._config.future_capture_tolerance
         )
-        if cmd.taken_at is not None and cmd.taken_at.utcoffset() is None:
-            raise InvalidRecordError("takenAt 必须带时区")
-        taken_at = (
-            cmd.taken_at
-            if cmd.taken_at is not None
-            and cmd.taken_at <= now + self._config.future_capture_tolerance
-            else None
-        )
+        taken_at = effective_taken_at(cmd.taken_at, now, self._config.future_capture_tolerance)
         stored = await self._files.save_upload(
             cmd.stream, filename=cmd.filename, max_bytes=self._config.max_file_bytes
         )

@@ -155,9 +155,13 @@ class OrganizeAlbums:
             TransientProcessingError: 模型服务暂时不可用（已落库的批次不受影响，任务稍后重试）。
         """
         zone = await self._user.timezone()
-        result = OrganizeResult(registered=await self._register(zone))
-        result += OrganizeResult(removed_empty=await self._remove_empty())
-        result += await self._plan(zone)
+        result = OrganizeResult(removed_empty=await self._remove_empty())
+        for _ in range(self._config.albums_max_rounds_per_run):
+            registered = await self._register(zone)
+            result += OrganizeResult(registered=registered)
+            result += await self._plan(zone)
+            if registered < self._config.albums_max_photos_per_run:
+                break
         logger.info(
             "整理照片：登记 %s 张，交给模型 %s 张，归进相册 %s 张（新建 %s 个、扩充 %s 个），删除空相册 %s 个",
             result.registered,

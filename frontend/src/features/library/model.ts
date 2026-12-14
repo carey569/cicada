@@ -42,7 +42,10 @@ export const WARNING_MESSAGES: Readonly<Record<string, string>> = {
 };
 
 export interface RecordFileInfo {
+  /** 原文件 */
   url: string;
+  /** 页面里显示用的地址：HEIC 原图（电脑上的浏览器显示不了）用服务器转好的 JPEG 预览，其它就是原文件 */
+  displayUrl: string;
   mime: string;
   name: string;
   size: number;

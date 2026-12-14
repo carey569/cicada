@@ -1,13 +1,16 @@
 """identity 模块的组装：``build(ctx) -> DomainModule``。
 
-- 路由：``POST /auth/login``、``POST /auth/logout``、``GET /auth/me``。
-- 中间件：``SessionMiddleware``（全局鉴权 + CSRF），其它领域的路由不用做任何事就受保护。
+- 路由：``POST /auth/login``、``POST /auth/logout``、``GET /auth/me``；设备令牌 ``/devices``。
+- 定时任务：每天 10:00 检查同步照片的设备，超过 3 天没联系就推送提醒（``identity.alert_idle_devices``）。
+- 中间件：``SessionMiddleware``（全局鉴权 + CSRF），其它领域的路由不用做任何事就受保护；
+  ``/photo-sync/`` 下的接口只认设备令牌。
 - 导出：``cli.set_password``（``cicada set-password``）、``cli.revoke_sessions``（``cicada revoke-sessions``）。
 - 启动钩子（只在 API 进程）：加载 JWT 密钥（``CICADA_JWT_SECRET`` 优先，否则读 / 生成 ``settings``）。
 """
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from pydantic import SecretStr, field_validator
@@ -16,6 +19,7 @@ from starlette.middleware import Middleware
 
 from cicada.identity.adapters.api.cookies import SessionCookie
 from cicada.identity.adapters.api.csrf import CsrfPolicy
+from cicada.identity.adapters.api.devices import build_devices_router
 from cicada.identity.adapters.api.errors import ERROR_CODES
 from cicada.identity.adapters.api.middleware import SessionMiddleware
 from cicada.identity.adapters.api.router import build_router
@@ -28,15 +32,28 @@ from cicada.identity.adapters.crypto.argon2_hasher import Argon2PasswordHasher
 from cicada.identity.adapters.crypto.jwt_issuer import MIN_SECRET_LENGTH, JwtTokenIssuer
 from cicada.identity.adapters.db.credential_store import SqlSessionEpochReader, load_jwt_secret
 from cicada.identity.adapters.db.uow import IdentityUnitOfWork
+from cicada.identity.adapters.notifications import NotificationsDeviceAlerts
+from cicada.identity.app.devices import (
+    AlertIdleDevices,
+    IssueDeviceToken,
+    ListDevices,
+    RevokeDevice,
+    VerifyDeviceToken,
+)
 from cicada.identity.app.login import Login
 from cicada.identity.app.logout import Logout
-from cicada.identity.app.ports import Clock, PasswordHasher
+from cicada.identity.app.ports import Clock, DeviceAlerts, PasswordHasher
 from cicada.identity.app.reauthenticate import Reauthenticate
 from cicada.identity.app.set_password import SetPassword
 from cicada.identity.app.verify_session import VerifySession
+from cicada.platform.jobs import JobContext, JobHandler
 from cicada.platform.modules import CLI_SET_PASSWORD, BuildContext, DomainModule
+from cicada.platform.wakeup import CronEntry
 
 MODULE_NAME = "identity"
+ALERT_IDLE_DEVICES_JOB = "identity.alert_idle_devices"
+ALERT_IDLE_DEVICES_CRON = "0 10 * * *"
+"""每天上午 10 点（用户时区）：白天收到提醒才看得到。"""
 
 
 class IdentitySettings(BaseSettings):
@@ -88,6 +105,7 @@ def build_identity(
     hasher: PasswordHasher | None = None,
     clock: Clock | None = None,
     sleep: Callable[[float], Awaitable[None]] | None = None,
+    alerts: DeviceAlerts | None = None,
 ) -> DomainModule:
     """组装 identity 模块。
 
@@ -97,6 +115,7 @@ def build_identity(
         hasher: 密码哈希器；None 时用 argon2 默认参数（测试里传低成本参数）。
         clock: 时钟；None 时用 ``ctx.clock``（测试里传假时钟）。
         sleep: 全局减速时的等待函数；None 时用 ``asyncio.sleep``。
+        alerts: 「同步停了」提醒的发送；None 时推送到手机（测试里传替身）。
     """
     check_cookie_config(config, ctx.settings.public_origin)
     clock = clock or ctx.clock
@@ -109,7 +128,16 @@ def build_identity(
     login = Login(uow, hasher, tokens, clock, sleep=sleep or asyncio.sleep)
     logout = Logout(uow)
     set_password = SetPassword(uow, hasher)
-    verify = VerifySession(tokens, SqlSessionEpochReader(ctx.database.session_factory), clock)
+    epochs = SqlSessionEpochReader(ctx.database.session_factory)
+    verify = VerifySession(tokens, epochs, clock)
+    verify_device = VerifyDeviceToken(uow, epochs, clock)
+    alert_idle = AlertIdleDevices(
+        uow, epochs, clock, alerts or NotificationsDeviceAlerts(ctx.exports)
+    )
+
+    async def run_alert_idle(_job: JobContext) -> None:
+        await alert_idle()
+
     cookie = SessionCookie(secure=config.cookie_secure)
     csrf = CsrfPolicy(ctx.settings.public_origin)
     override = config.jwt_secret.get_secret_value() if config.jwt_secret is not None else None
@@ -125,10 +153,38 @@ def build_identity(
                 logout=logout,
                 cookie=cookie,
                 timezone=ctx.settings_store.timezone_name,
-            )
+            ),
+            build_devices_router(
+                issue=IssueDeviceToken(login, uow, clock),
+                list_devices=ListDevices(uow, epochs),
+                revoke=RevokeDevice(uow, clock),
+            ),
         ],
         error_codes=ERROR_CODES,
-        middlewares=[Middleware(SessionMiddleware, verify=verify, cookie=cookie, csrf=csrf)],
+        job_handlers=[
+            JobHandler(
+                type=ALERT_IDLE_DEVICES_JOB,
+                run=run_alert_idle,
+                timeout=timedelta(minutes=5),
+                max_attempts=3,
+            )
+        ],
+        cron_entries=[
+            CronEntry(
+                name=ALERT_IDLE_DEVICES_JOB,
+                schedule=ALERT_IDLE_DEVICES_CRON,
+                job_type=ALERT_IDLE_DEVICES_JOB,
+            )
+        ],
+        middlewares=[
+            Middleware(
+                SessionMiddleware,
+                verify=verify,
+                cookie=cookie,
+                csrf=csrf,
+                verify_device=verify_device,
+            )
+        ],
         exports={
             CLI_SET_PASSWORD: PasswordSetterCommand(set_password),
             CLI_REVOKE_SESSIONS: RevokeSessionsCommand(logout),

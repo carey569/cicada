@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-10
+- 最后更新：2026-12-14（HEIC 按图片处理；记录来源增加 photo_sync，见 iOS 相册同步设计）
 - 状态：评审中
 
 对应总方案 [§3、§4.2（records 部分）、§4.3、§4.6、§6.1](2026-12-07-cicada-design.md)，遵守 [详细设计索引与共用约定](2026-12-07-detailed-design-index.md) 和 [后端架构规范](../standards/2026-12-07-backend-architecture.md)。文中路径相对 `backend/src/cicada/records/`。
@@ -642,12 +642,12 @@ def find_urls(text: str) -> list[str]:
 
 | MIME | `kind` | 提取 |
 |---|---|---|
-| `image/jpeg`、`image/png`、`image/webp`、`image/gif` | image | §6.4 |
+| `image/jpeg`、`image/png`、`image/webp`、`image/gif`、`image/heic` | image | §6.4 |
 | `audio/*`、`video/webm`、`video/mp4`（只取音轨） | audio | §6.3 |
 | `application/pdf` | file | PDF |
 | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | file | docx |
 | `text/plain`、`text/markdown` | file | 纯文本 |
-| 其它（含 HEIC、压缩包、表格） | file | 只存文件，加 `extraction_unsupported` 警告 |
+| 其它（含压缩包、表格） | file | 只存文件，加 `extraction_unsupported` 警告 |
 
 **PDF**（`adapters/documents/pdf.py`，在线程中执行）：
 
@@ -1130,7 +1130,7 @@ GET /api/v1/records?q=跑步&kind=text&kind=audio&tag=运动&since=2026-11-01T00
 | 500 页的文字版 PDF | 全部提取（不超过 100 万字），分块可能上千，按批嵌入 |
 | 300 页的扫描件 | 只 OCR 前 20 页，`pdf_ocr_truncated` |
 | 加密 PDF | `ready` + `pdf_encrypted`，按文件名可搜到 |
-| HEIC 等不支持的图片格式 | 作为文件只存储，`extraction_unsupported`（前端拍照时已转为 JPEG，一般不会出现） |
+| 不支持的图片格式（如 AVIF） | 上传时按白名单拒绝（415）；HEIC 自 2026-12-14 起按图片处理，见 [iOS 相册同步设计](2026-12-14-ios-photo-sync-design.md) §3.3 |
 | 加工返回的 JSON 不合格 | 重试一次，仍失败用兜底标题 + `enrich_failed` |
 | 模型把别人的事识别成提醒 | 置信度规则 + 「记」页卡片上的撤销 |
 | 处理中途 worker 崩溃 | 任务锁超时后重新派发，从检查点继续 |

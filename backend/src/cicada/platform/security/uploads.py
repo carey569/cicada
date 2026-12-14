@@ -5,7 +5,7 @@
 | 类别 | 真实类型（``mime`` 取值，与平台 ``FileStorage`` 存进 ``files.mime`` 的一致） |
 |---|---|
 | 音频 | ``video/webm``（浏览器录音的 WebM）、``video/mp4``、``audio/mp4``（M4A）、``audio/ogg``、``audio/x-wav``、``audio/mpeg`` |
-| 图片 | ``image/jpeg``、``image/png``（含 ``image/apng``）、``image/webp``、``image/gif`` |
+| 图片 | ``image/jpeg``、``image/png``（含 ``image/apng``）、``image/webp``、``image/gif``、``image/heic``（iPhone 原图） |
 | 文档 | ``application/pdf``、DOCX、``text/plain``、``text/markdown`` |
 
 文本（TXT / MD）必须整份能按 UTF-8 解码、不含 NUL；开头像 HTML / SVG / XML 的一律拒绝
@@ -42,6 +42,9 @@ import filetype
 from PIL import Image, UnidentifiedImageError
 
 from cicada.platform.files import OCTET_STREAM, FileTooLargeError, UnsupportedMediaTypeError
+from cicada.platform.images import enable_heif
+
+enable_heif()
 
 MB = 1024 * 1024
 DEFAULT_MAX_UPLOAD_BYTES = 50 * MB
@@ -101,6 +104,7 @@ BINARY_UPLOAD_TYPES: Mapping[str, UploadType] = {
     "image/apng": UploadType("image/apng", _I, "png"),
     "image/webp": UploadType("image/webp", _I, "webp"),
     "image/gif": UploadType("image/gif", _I, "gif"),
+    "image/heic": UploadType("image/heic", _I, "heic"),
     "application/pdf": UploadType("application/pdf", _D, "pdf"),
     DOCX_MIME: UploadType(DOCX_MIME, _D, "docx"),
 }

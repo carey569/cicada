@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from cicada.platform.config import Settings
 from cicada.platform.db import Database
-from tests.records.support import RECORDS, RecordsHarness, records_app
+from tests.records.support import RECORDS, RecordsHarness, records_app, records_settings
 
 ALBUMS = "/api/v1/albums"
 ORGANIZE_JOB = "records.organize_albums"
@@ -277,6 +277,60 @@ async def test_thumbnail(settings: Settings) -> None:
             await h.client.get(f"{RECORDS}/{note['id']}/thumbnail"), 404, "THUMBNAIL_UNAVAILABLE"
         )
         data_of(await h.client.get(f"{RECORDS}/999/thumbnail"), 404, "RECORD_NOT_FOUND")
+
+
+async def test_one_run_keeps_organizing_until_all_photos_registered(
+    settings: Settings, database: Database
+) -> None:
+    """补传几千张历史照片时，一次整理任务连续整理多轮，不用等好几个晚上。"""
+    config = records_settings(albums_max_photos_per_run=2, albums_max_rounds_per_run=3)
+    async with records_app(settings, records=config) as h:
+        for i in range(7):
+            await upload_photo(h, f"p{i}.jpg", jpeg(scene(40 + i)), DAY1 + timedelta(minutes=i))
+        assert await h.run_jobs() == []
+        await organize(h)
+        async with database.transaction() as session:
+            registered = (await session.execute(text("SELECT count(*) FROM album_photos"))).scalar()
+        assert registered == 6  # 3 轮 × 每轮 2 张，剩下的留给下一次
+        await organize(h)
+        async with database.transaction() as session:
+            registered = (await session.execute(text("SELECT count(*) FROM album_photos"))).scalar()
+        assert registered == 7
+
+
+async def test_heic_original_upload_and_preview(settings: Settings) -> None:
+    exif = Image.Exif()
+    exif[0x8769] = {0x9003: "2026:11:20 09:30:00", 0x9011: "+08:00"}
+    out = io.BytesIO()
+    scene(5, (3000, 2000)).save(out, format="HEIF", exif=exif.tobytes())
+    async with records_app(settings) as h:
+        response = await h.client.post(
+            f"{RECORDS}/files", files={"file": ("IMG_0001.HEIC", out.getvalue(), "image/heic")}
+        )
+        record = data_of(response, 201)
+        assert record["kind"] == "image"
+        photo = str(record["id"])
+
+        original = await h.client.get(f"{RECORDS}/{photo}/file")
+        assert original.status_code == 200
+        assert original.headers["content-type"] == "image/heic"
+        assert original.headers["content-disposition"].startswith("inline")
+
+        preview = await h.client.get(f"{RECORDS}/{photo}/preview")
+        assert preview.status_code == 200
+        assert preview.headers["content-type"] == "image/jpeg"
+        with Image.open(io.BytesIO(preview.content)) as image:
+            assert image.format == "JPEG"
+            assert max(image.size) == 2048
+        thumb = await h.client.get(f"{RECORDS}/{photo}/thumbnail")
+        assert thumb.status_code == 200
+
+        assert await h.run_jobs() == []
+        await organize(h)  # 整理时从 HEIC 的 EXIF 补上拍摄时间
+        assert (await h.get(photo))["takenAt"] == "2026-11-20T01:30:00Z"
+
+        note = await h.create("一段文字")
+        data_of(await h.client.get(f"{RECORDS}/{note['id']}/preview"), 404, "THUMBNAIL_UNAVAILABLE")
 
 
 async def test_unparseable_plan_marks_batch_loose_instead_of_failing(
