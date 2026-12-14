@@ -1,0 +1,10 @@
+// 公共构建配置。本机的开发者团队和 bundle id 前缀写在 Local.xcconfig（不提交，见 Local.xcconfig.example）。
+
+CICADA_BUNDLE_ID_PREFIX = ai.cicada.local
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+PRODUCT_BUNDLE_IDENTIFIER = $(CICADA_BUNDLE_ID_PREFIX).sync
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Local.xcconfig"

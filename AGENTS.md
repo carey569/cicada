@@ -7,13 +7,14 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 
 - 名称：cicada
 - 简介：agent 驱动的个人第二大脑：随手记录、随时问答、到点提醒，记录习惯、辅助决策，越用越懂你
-- 主要语言：Python（后端）、TypeScript（前端）
-- 项目类型：后端服务 + 前端应用，同一个仓库
+- 主要语言：Python（后端）、TypeScript（前端）、Swift（iOS 相册同步 App）
+- 项目类型：后端服务 + 前端应用 + iOS App，同一个仓库
 
 | 目录 | 内容 | 语言 / 框架 |
 |---|---|---|
 | `backend/` | API 服务和 worker 进程（同一个 Python 包 `cicada`） | Python 3.12、FastAPI、SQLAlchemy（async）、PostgreSQL + pgvector |
 | `frontend/` | PWA 前端 | TypeScript、React、Vite |
+| `ios/` | iPhone 相册自动同步 App（只装在自己手机上，免费 Apple ID 签名） | Swift 6、SwiftUI、PhotoKit，XcodeGen 生成工程 |
 | `deploy/` | Docker Compose、Caddy、环境变量样例（待建） | — |
 | `docs/` | 文档，规则见下文「文档规范」 | — |
 
@@ -51,6 +52,17 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 接口类型 `src/shared/api/schema.ts` 由后端 OpenAPI 生成：后端以 `CICADA_EXPOSE_API_DOCS=true` 启动，登录后下载 `/api/v1/openapi.json` 存为 `frontend/openapi.json`，再运行 `pnpm gen:api`；不要手改生成的文件。
 
 包管理器统一用 pnpm，只提交它的锁文件；不要用其它包管理器安装依赖，否则会多出一份互相矛盾的锁文件。
+
+### iOS（在 `ios/` 下执行，先 `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`）
+
+| 用途 | 命令 |
+|---|---|
+| 生成工程 | `xcodegen generate`（`.xcodeproj` 不提交；增删文件、改 `project.yml` 后重新生成） |
+| 格式化 | `xcrun swift-format format -i -r CicadaSyncKit CicadaSync` |
+| 格式检查 | `xcrun swift-format lint --strict -r CicadaSyncKit CicadaSync` |
+| 测试 | `cd CicadaSyncKit && swift test`（在 macOS 上跑，不需要模拟器） |
+| 编译检查 | `xcodebuild -project CicadaSync.xcodeproj -scheme CicadaSync -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`，要求零警告 |
+| 装到手机 | 见 `ios/README.md`（签名信息放不提交的 `Config/Local.xcconfig`；免费签名 7 天后要重新安装） |
 
 ### 全仓库（在仓库根目录执行）
 
@@ -93,6 +105,15 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 - **PWA**：Service Worker 是独立入口 `src/sw.ts`（vite-plugin-pwa 的 injectManifest 模式），负责缓存应用外壳和接收推送，只能 import `shared`。
 - **横切**：只有 `shared/config.ts` 读取 `import.meta.env`（用 zod 校验）；登录检查集中在路由守卫中；每个路由用 Error Boundary 包裹；加载、空、错误状态统一使用 `shared/ui` 中的组件。
 - **守护**：`pnpm exec depcruise src --config .dependency-cruiser.cjs` 检查依赖方向。
+
+### iOS
+
+设计见 [iPhone 相册自动同步](docs/design/2026-12-14-ios-photo-sync-design.md) 第 4 节，结构见 `ios/README.md`。要点：
+
+- **分层**：`CicadaSyncKit` 是 Swift Package，`CicadaSyncDomain`（同步项状态机、重试、同步条件）→ `CicadaSyncApplication`（`SyncEngine` 和端口协议）→ `CicadaSyncAdapters`（SQLite 队列、HTTP 客户端），依赖只能向内，由 target 依赖保证；PhotoKit、后台上传、钥匙串、后台任务这些只能在 iOS 上用的适配器和 SwiftUI 界面放在 App target `CicadaSync/`，组合根是 `AppEnvironment.swift`。
+- **接口**：只调用 `/api/v1/devices`（设备登录）和 `/api/v1/photo-sync/*`，用设备令牌（`Authorization: Bearer`），写请求带 `X-Cicada-Csrf: 1`；改接口时前后端和 App 一起改。
+- **网络**：导出和上传只在 Wi-Fi 下进行，上传用 background `URLSession` 并关闭蜂窝、昂贵网络和受限网络。
+- **规范**：Swift 6 语言模式、严格并发检查零警告；不用强制解包和 `try!`（测试除外）；日志用 `os.Logger`；不引入第三方依赖；系统接口按当前 Xcode SDK 的头文件写，iOS 版本差异用 `#available`。
 
 ## 编码规范
 

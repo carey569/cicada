@@ -1,0 +1,8 @@
+// 复制成 Local.xcconfig（已被 .gitignore 忽略）后改成你自己的值。
+//
+// DEVELOPMENT_TEAM：Xcode → Settings → Accounts 里登录 Apple ID 后，个人团队（Personal Team）的 Team ID。
+//   也可以在 Xcode 的 Signing & Capabilities 里选一次团队，再从 project.pbxproj 里抄出来。
+// CICADA_BUNDLE_ID_PREFIX：免费账号的 bundle id 必须全球唯一，用你自己的反向域名，比如 com.yourname.cicada。
+
+DEVELOPMENT_TEAM = ABCDE12345
+CICADA_BUNDLE_ID_PREFIX = com.yourname.cicada

@@ -1,0 +1,13 @@
+# XcodeGen 生成的工程，按 project.yml 重新生成，不提交
+*.xcodeproj/
+# 本机的签名配置（开发者团队、bundle id 前缀）
+Config/Local.xcconfig
+# 构建产物
+build/
+DerivedData/
+.build/
+.swiftpm/
+CicadaSyncKit/.build/
+CicadaSyncKit/.swiftpm/
+*.xcuserstate
+xcuserdata/
