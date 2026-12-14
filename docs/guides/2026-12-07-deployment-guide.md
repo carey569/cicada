@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（按部署与运维详细设计编写）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-10
+- 最后更新：2026-12-14（备份改为文件增量包）
 - 状态：草稿
 
 本手册面向自己部署 Cicada 的人，按顺序照做即可完成部署。设计依据见 [部署与运维详细设计](../design/2026-12-07-deployment-detailed-design.md)，两者不一致时以 `deploy/` 下的实际文件为准，并回头修正本手册。
@@ -222,7 +222,16 @@ docker compose exec api cicada notify --title "测试告警" --body "来自服�
 
 ## 6. 备份与恢复
 
-每天北京时间 03:30 由宿主机的 systemd timer 运行 `deploy/scripts/backup.sh`：导出数据库 → 打包上传的文件 → 复制 `models.yaml` →（开启加密时）连同 `.env` 一起打包加密 → 删除 14 天前的本地备份 →（可选）同步到对象存储 → 写入「最近一次备份」时间 → 检查磁盘。
+每天北京时间 03:30 由宿主机的 systemd timer 运行 `deploy/scripts/backup.sh`：导出数据库 → 把上次备份之后新增的上传文件打成增量包 → 复制 `models.yaml` →（开启加密时）连同 `.env` 一起打包加密 → 删除 14 天前的本地备份 →（可选）同步到对象存储、复制到 `BACKUP_COPY_DIR` → 写入「最近一次备份」时间 → 检查磁盘。
+
+备份目录里有两种文件：
+
+| 文件 | 内容 | 保留 |
+|---|---|---|
+| `cicada-<时间>.tar.gz[.age]` | 数据库、`models.yaml`、（加密时）`.env` | `BACKUP_RETENTION_DAYS` 天 |
+| `files-<时间>.tar[.age]` | 这一次新增的上传文件（文件按 sha256 存放，写入后不变；已经打过包的记在 `files-manifest.txt`） | 一直保留，恢复时要全部用到 |
+
+照片原图多了以后，每天全量打包会很快占满磁盘，所以文件只做增量（2026-12-14 起）。之前的旧包自带全部文件，恢复脚本两种都认。不要单独删 `files-*` 增量包；确实要清理时，删掉 `files-manifest.txt` 和全部 `files-*`，下一次备份会重新打一个全量包。
 
 ### 6.1 开启备份加密（强烈建议）
 
@@ -486,7 +495,7 @@ docker compose exec api cicada set-password
 
 Tunnel 模式下 Caddy 不占用宿主机端口，只在 Docker 内网提供 HTTP（`Caddyfile.tunnel`），站点配置与正常模式共用 `cicada-site.caddy`；真实客户端 IP 从 `Cf-Connecting-Ip` 读取，登录限流照常生效。
 
-备份和看门狗按第 6 节安装 systemd 单元；WSL 里直接用 root，把单元里的 `User=deploy` 改成 `User=root`。备份默认在 `/srv/cicada/backups`，也就是 WSL 的虚拟磁盘里，建议再同步一份到 Windows 磁盘或异地。
+备份和看门狗按第 6 节安装 systemd 单元；WSL 里直接用 root，把单元里的 `User=deploy` 改成 `User=root`。备份默认在 `/srv/cicada/backups`，也就是 WSL 的虚拟磁盘里，建议再复制一份到 Windows 磁盘（`.env` 里设 `BACKUP_COPY_DIR=/mnt/d/CicadaBackups`）或异地。注意 Windows 的各个盘符可能是同一块硬盘上的分区，防不了硬盘损坏。
 
 不需要登录 Windows 也能在 Windows 的 PowerShell 里管理（例如改密码）：
 

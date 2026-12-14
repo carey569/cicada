@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # deploy/scripts/restore.sh <备份文件> [--drill]
+#   <备份文件> 是 cicada-<时间>.tar.gz[.age]；文件从同一目录下的 files-*.tar[.age] 增量包里恢复
+#   （按时间顺序全部解开）。2026-12-14 之前的旧包自带 files.tar，直接用它。
 #   带 --drill：恢复到一个临时数据库容器里核对数据，不影响线上（每月演练一次）
 #   不带 --drill：覆盖恢复到当前环境（会停服务）；要改文件属主，用 sudo -E 执行
 #   解密 .age 备份需要设置 AGE_IDENTITY=/path/to/cicada-backup.key（私钥平时不放在服务器上）
@@ -23,7 +25,28 @@ if [[ "$SRC" == *.age ]]; then
 else
   tar -xzf "$SRC" -C "$WORK"
 fi
-[[ -f "$WORK/db.dump" && -f "$WORK/files.tar" ]] || { echo "备份包不完整：缺 db.dump 或 files.tar" >&2; exit 1; }
+[[ -f "$WORK/db.dump" ]] || { echo "备份包不完整：缺 db.dump" >&2; exit 1; }
+
+# 文件：解到 $WORK/filesroot/files 下
+mkdir -p "$WORK/filesroot"
+if [[ -f "$WORK/files.tar" ]]; then
+  tar -xf "$WORK/files.tar" -C "$WORK/filesroot"
+else
+  shopt -s nullglob
+  parts=("$(dirname "$SRC")"/files-*.tar "$(dirname "$SRC")"/files-*.tar.age)
+  shopt -u nullglob
+  [[ ${#parts[@]} -gt 0 ]] || { echo "在 $(dirname "$SRC") 下没有找到 files-*.tar 增量包" >&2; exit 1; }
+  # 文件名里的时间可以直接按字典序排；同一个文件只会出现在一个增量包里，顺序只影响日志
+  while IFS= read -r part; do
+    if [[ "$part" == *.age ]]; then
+      age -d -i "${AGE_IDENTITY:?解密需要设置 AGE_IDENTITY=私钥文件路径}" "$part" | tar -xf - -C "$WORK/filesroot"
+    else
+      tar -xf "$part" -C "$WORK/filesroot"
+    fi
+  done < <(printf '%s\n' "${parts[@]}" | LC_ALL=C sort)
+  echo "解开了 ${#parts[@]} 个文件增量包"
+fi
+mkdir -p "$WORK/filesroot/files"
 
 # ---- 演练：临时容器，不碰线上数据，不映射任何端口 ----
 if [[ "$MODE" == "--drill" ]]; then
@@ -42,7 +65,7 @@ if [[ "$MODE" == "--drill" ]]; then
             (select count(*) from chunks) as chunks,
             (select count(*) from reminders) as reminders,
             (select max(created_at) from records) as latest_record;"
-  echo "文件数：$(tar -tf "$WORK/files.tar" | grep -vc '/$' || true)"
+  echo "文件数：$(find "$WORK/filesroot/files" -type f | wc -l)"
   echo "演练完成，临时容器 ${NAME} 已删除。"
   exit 0
 fi
@@ -65,9 +88,10 @@ if ! docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" 
   exit 1
 fi
 
-# 文件：先解到旁边，再整体替换，失败时旧目录还在
+# 文件：先搬到数据目录旁边，再整体替换，失败时旧目录还在
+rm -rf "$DATA_DIR/files.restore"
 mkdir -p "$DATA_DIR/files.restore"
-tar -xf "$WORK/files.tar" -C "$DATA_DIR/files.restore"
+mv "$WORK/filesroot/files" "$DATA_DIR/files.restore/"   # 同一文件系统时只是改名
 OLD=""
 if [[ -d "$DATA_DIR/files" ]]; then
   OLD="$DATA_DIR/files.old.$(date +%s)"
