@@ -1,27 +1,50 @@
 import CicadaApplication
 import SwiftUI
 
-/// 「我」：账号、相册同步，以及后面要加的设备、用量、外观、数据、签名、版本。
+/// 「我」：账号、相册同步、设备、本月用量、外观、数据、签名、版本。
 struct SettingsRootView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(\.timeZone) private var timeZone
     @State private var sync = SyncViewModel(environment: .shared)
+    @State private var devices = DevicesModel(gateway: AppEnvironment.shared.devices)
+    @State private var usage = UsageModel(gateway: AppEnvironment.shared.usage)
+    @State private var export = ExportModel(exporter: SettingsFeature.shared.exporter)
     @State private var confirmingSignOut = false
     @State private var isSigningOut = false
+    @State private var showingExport = false
 
     var body: some View {
         NavigationStack {
             Form {
                 accountSection
                 syncSection
-                // MARK: - 设备（待加：GET /devices，标出本机，可以撤销其它设备）
-                // MARK: - 本月用量（待加：总费用、缓存命中率、语音时长和费用、模型状态）
-                // MARK: - 外观（待加：跟随系统、浅色、深色）
-                // MARK: - 数据（待加：本机待上传 N 条；导出）
-                // MARK: - 签名（待加：签名到期时间，到期前一天提醒重装）
-                // MARK: - 版本（待加）
+                DevicesSection(model: devices)
+                UsageSection(model: usage)
+                AppearanceSection()
+                dataSection
+                SigningSection(reminder: SettingsFeature.shared.signing)
+                versionSection
             }
             .navigationTitle("我")
-            .task { await sync.refresh() }
+            .task { await refresh() }
+            .refreshable { await refresh() }
+            .errorAlert($devices.message)
+            .sheet(isPresented: $showingExport, onDismiss: { export.reset() }) {
+                ExportSheet(model: export)
+            }
+        }
+    }
+
+    /// 刷新相册同步状态、设备列表和用量（同时进行）。
+    private func refresh() async {
+        let sync = sync
+        let devices = devices
+        let usage = usage
+        let timeZone = timeZone
+        await withDiscardingTaskGroup { group in
+            group.addTask { await sync.refresh() }
+            group.addTask { await devices.load() }
+            group.addTask { await usage.load(in: timeZone) }
         }
     }
 
@@ -69,6 +92,36 @@ struct SettingsRootView: View {
         } footer: {
             Text("相册里的图片在 Wi-Fi 下自动上传原图。")
         }
+    }
+
+    // MARK: - 数据
+
+    private var dataSection: some View {
+        Section {
+            // MARK: - 本机待上传 N 条（待接：「记」的离线队列提供数量，在这里加一行
+            // `LabeledContent("本机待上传", value: "\(count) 条")`）
+            Button("导出全部数据") { showingExport = true }
+        } header: {
+            Text("数据")
+        } footer: {
+            Text("全部记录、对话、提醒和原文件打成一个 zip 压缩包，下载后可以存到「文件」。")
+        }
+    }
+
+    // MARK: - 版本
+
+    private var versionSection: some View {
+        Section {
+            LabeledContent("版本", value: Self.version)
+        }
+    }
+
+    /// `0.1.0 (1)`：`CFBundleShortVersionString`（`CFBundleVersion`）。
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
     }
 
     private func signOut() {
