@@ -7,7 +7,7 @@ build/
 DerivedData/
 .build/
 .swiftpm/
-CicadaSyncKit/.build/
-CicadaSyncKit/.swiftpm/
+CicadaKit/.build/
+CicadaKit/.swiftpm/
 *.xcuserstate
 xcuserdata/

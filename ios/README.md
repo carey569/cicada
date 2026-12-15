@@ -10,7 +10,7 @@
 |---|---|
 | `project.yml` | XcodeGen 工程定义；生成的 `CicadaSync.xcodeproj` 不提交 |
 | `Config/` | 构建配置；`Local.xcconfig`（不提交）放本机的开发者团队和 bundle id 前缀 |
-| `CicadaSyncKit/` | Swift Package：`CicadaSyncDomain`（同步项状态机、重试、同步条件）→ `CicadaSyncApplication`（`SyncEngine` 和端口）→ `CicadaSyncAdapters`（SQLite 队列、HTTP 客户端、key 计算、上传请求和响应归类）。依赖只能向内 |
+| `CicadaKit/` | Swift Package：`CicadaDomain`（同步项状态机、重试、同步条件）→ `CicadaApplication`（`SyncEngine` 和端口）→ `CicadaAdapters`（SQLite 队列、HTTP 客户端、key 计算、上传请求和响应归类）。依赖只能向内 |
 | `CicadaSync/` | App：PhotoKit、后台上传、网络、钥匙串、后台任务（`Adapters/`），界面（`UI/`），组合根 `AppEnvironment.swift` |
 
 ## 常用命令
@@ -24,10 +24,10 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 | 用途 | 命令 |
 |---|---|
 | 生成工程 | `xcodegen generate`（改了 `project.yml` 或增删文件后重新生成） |
-| 单元测试 | `cd CicadaSyncKit && swift test`（在 macOS 上跑，不需要模拟器） |
+| 单元测试 | `cd CicadaKit && swift test`（在 macOS 上跑，不需要模拟器） |
 | 编译检查 | `xcodebuild -project CicadaSync.xcodeproj -scheme CicadaSync -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` |
-| 格式化 | `xcrun swift-format format -i -r CicadaSyncKit CicadaSync` |
-| 格式检查 | `xcrun swift-format lint --strict -r CicadaSyncKit CicadaSync`（规则在 `.swift-format`） |
+| 格式化 | `xcrun swift-format format -i -r CicadaKit CicadaSync` |
+| 格式检查 | `xcrun swift-format lint --strict -r CicadaKit CicadaSync`（规则在 `.swift-format`） |
 
 ## 装到 iPhone（免费 Apple ID）
 
