@@ -1,26 +1,6 @@
 import CicadaDomain
 import Foundation
 
-/// 设备令牌和它对应的服务器（存在钥匙串里）。
-public struct Credential: Sendable, Equatable, Codable {
-    /// 服务器地址，如 `https://cicada.agentai.ac.cn`。
-    public let server: URL
-    /// 设备令牌（`Authorization: Bearer`）。
-    public let token: String
-    /// 服务器上的设备 ID。
-    public let deviceId: String
-    /// 设备名。
-    public let deviceName: String
-
-    /// 创建。
-    public init(server: URL, token: String, deviceId: String, deviceName: String) {
-        self.server = server
-        self.token = token
-        self.deviceId = deviceId
-        self.deviceName = deviceName
-    }
-}
-
 /// 扫描相册得到的一张图片（只有标识符和创建时间，不读图片内容）。
 public struct DiscoveredAsset: Sendable, Equatable {
     /// PhotoKit 的 `localIdentifier`。

@@ -16,19 +16,18 @@ public struct SyncSettings: Sendable, Equatable {
     public let lastSuccessAt: Date?
 }
 
-/// 用例层自己的错误。
-public enum SyncEngineError: Error, Equatable {
-    /// 服务器地址不对：必须是 https（本机调试可以用 http://localhost）。
-    case invalidServer
-}
-
-/// 相册同步的全部用例：登录、开关、扫描、导出、交给上传、处理上传结果。
+/// 相册同步的全部用例：开关、扫描、导出、交给上传、处理上传结果。
+///
+/// 登录和退出由 ``SessionService`` 负责，引擎作为 ``SessionListener`` 跟着处理（换服务器清空队列、退出时取消上传）；
+/// 凭据从共用的 ``TokenStore`` 读。
 ///
 /// 是一个 actor：前台、后台刷新、后台处理任务、上传回调都可能同时调用它。
 /// 同一时间只跑一次导出循环（``run(mode:progress:)``），重复调用只扫描不导出。
 public actor SyncEngine {
     /// 进度回调（后台补传任务用来更新系统显示的进度）。
     public typealias ProgressHandler = @Sendable (SyncSnapshot) -> Void
+    /// 服务器说令牌无效时的回调（App 据此向服务器确认，确实失效就回到登录页）。
+    public typealias UnauthorizedHandler = @Sendable () async -> Void
 
     private static let exportBatchSize = 5
 
@@ -49,6 +48,7 @@ public actor SyncEngine {
     private var isScanning = false
     private var isRunning = false
     private var hasReconciled = false
+    private var onUnauthorized: UnauthorizedHandler?
 
     /// 创建。
     ///
@@ -124,35 +124,9 @@ public actor SyncEngine {
         try await tokens.load()
     }
 
-    /// 用登录密码换设备令牌。换了服务器时清空本地队列，重新扫描、重新问服务器。
-    ///
-    /// - Throws: ``SyncEngineError/invalidServer``、``CicadaAPIError``。
-    @discardableResult
-    public func signIn(server: URL, password: String, deviceName: String) async throws -> Credential {
-        let server = try Self.normalizedServer(server)
-        let previous = try await tokens.load()
-        let credential = try await api.registerDevice(server: server, password: password, name: deviceName)
-        if let previous, previous.server != credential.server {
-            await uploader.cancelAll()
-            try await resetQueue()
-            logger.notice("换了服务器，已清空本地同步队列")
-        }
-        try await tokens.save(credential)
-        try await store.setMeta(.needsReauth, nil)
-        logger.info("设备已登录")
-        return credential
-    }
-
-    /// 退出登录：删掉令牌，取消所有上传；同步进度保留。
-    public func signOut() async throws {
-        await uploader.cancelAll()
-        try await tokens.clear()
-        try await store.setMeta(.needsReauth, nil)
-        for var item in try await store.items(withStatuses: [.uploading]) {
-            try item.revertUpload(now: clock.now())
-            try await store.save(item)
-        }
-        logger.info("设备已退出登录")
+    /// 设置令牌无效时的回调。
+    public func setUnauthorizedHandler(_ handler: UnauthorizedHandler?) {
+        onUnauthorized = handler
     }
 
     /// 检查令牌是否还有效（用空的 lookup）。无效时标记为需要重新登录。
@@ -166,8 +140,8 @@ public actor SyncEngine {
             try await store.setMeta(.needsReauth, nil)
             return true
         } catch CicadaAPIError.unauthorized {
-            try? await store.setMeta(.needsReauth, "1")
             logger.notice("设备令牌无效，需要重新登录")
+            await markNeedsReauth()
             return false
         } catch {
             logger.error("检查设备令牌失败：\(String(describing: error), privacy: .public)")
@@ -199,8 +173,8 @@ public actor SyncEngine {
         } catch is CancellationError {
             return .cancelled
         } catch CicadaAPIError.unauthorized {
-            try? await store.setMeta(.needsReauth, "1")
             logger.notice("设备令牌无效，暂停同步")
+            await markNeedsReauth()
             return .blocked(.needsReauth)
         } catch {
             logger.error("同步出错：\(String(describing: error), privacy: .public)")
@@ -246,10 +220,10 @@ public actor SyncEngine {
                 guard inFlight else { return }
                 try item.markSkipped(reason: "服务器拒收：\(message)（\(code)）", now: now)
             case .unauthorized:
-                try await store.setMeta(.needsReauth, "1")
                 if item.status == .uploading { try item.revertUpload(now: now) }
                 await uploader.cancelAll()
                 logger.notice("上传时设备令牌无效，暂停同步")
+                await markNeedsReauth()
             case .retryable(let reason):
                 guard inFlight else { return }
                 try item.recordFailure(reason: reason, now: now, policy: retryPolicy)
@@ -596,23 +570,10 @@ public actor SyncEngine {
 
     // MARK: - 工具
 
-    /// 规范服务器地址：只留 scheme、host（小写）、port；必须是 https，本机调试可以用 http://localhost。
-    static func normalizedServer(_ url: URL) throws -> URL {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            let scheme = components.scheme?.lowercased(),
-            let host = components.host, !host.isEmpty
-        else { throw SyncEngineError.invalidServer }
-        let isLocal = host == "localhost" || host == "127.0.0.1"
-        guard scheme == "https" || (scheme == "http" && isLocal) else { throw SyncEngineError.invalidServer }
-        components.scheme = scheme
-        components.host = host.lowercased()
-        components.path = ""
-        components.query = nil
-        components.fragment = nil
-        components.user = nil
-        components.password = nil
-        guard let normalized = components.url else { throw SyncEngineError.invalidServer }
-        return normalized
+    /// 记下令牌无效（暂停同步，等重新登录），通知 App。
+    private func markNeedsReauth() async {
+        try? await store.setMeta(.needsReauth, "1")
+        await onUnauthorized?()
     }
 
     static func encodeDate(_ date: Date) -> String {
@@ -621,5 +582,45 @@ public actor SyncEngine {
 
     static func decodeDate(_ value: String?) -> Date? {
         value.flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+    }
+}
+
+// MARK: - 登录状态
+
+extension SyncEngine: SessionListener {
+    /// 登录有效：换了服务器时清空本地队列（重新扫描、重新问服务器），清掉「需要重新登录」。
+    public func sessionIsActive(_ credential: Credential) async {
+        let server = credential.server.absoluteString
+        do {
+            if let known = try await store.meta(.server), known != server {
+                await uploader.cancelAll()
+                try await resetQueue()
+                logger.notice("换了服务器，已清空本地同步队列")
+            }
+            try await store.setMeta(.server, server)
+            try await store.setMeta(.needsReauth, nil)
+        } catch {
+            logger.error("登录后更新同步队列失败：\(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// 退出登录或令牌失效：取消所有上传，上传中的改回待上传；同步进度保留，重新登录后继续。
+    public func sessionDidEnd(_ credential: Credential) async {
+        await uploader.cancelAll()
+        do {
+            if try await store.meta(.server) == nil {
+                // 旧版没记服务器：记下退出前的，下次登录时才能发现换了服务器。
+                try await store.setMeta(.server, credential.server.absoluteString)
+            }
+            try await store.setMeta(.needsReauth, nil)
+            let now = clock.now()
+            for var item in try await store.items(withStatuses: [.uploading]) {
+                try item.revertUpload(now: now)
+                try await store.save(item)
+            }
+        } catch {
+            logger.error("退出登录时更新同步队列失败：\(String(describing: error), privacy: .public)")
+        }
+        logger.info("已退出登录，暂停相册同步")
     }
 }

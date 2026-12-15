@@ -111,6 +111,8 @@ public enum MetaKey: String, Sendable, CaseIterable {
     case changeToken = "change_token"
     /// 最近一次有照片传完的时间（Unix 秒）。
     case lastSuccessAt = "last_success_at"
+    /// 队列里的「已同步」是对哪个服务器说的（换服务器登录时清空队列）。
+    case server
 }
 
 /// 当前网络。
@@ -119,23 +121,16 @@ public protocol NetworkStatus: Sendable {
     func isOnUnmeteredWiFi() async -> Bool
 }
 
-/// Cicada 服务器接口（除了上传：上传走系统后台上传）。
+/// 相册同步要调用的服务器接口（除了上传：上传走系统后台上传）。登录见 ``SessionGateway``。
 public protocol CicadaAPI: Sendable {
-    /// 用登录密码换设备令牌（`POST /api/v1/devices`）。
-    func registerDevice(server: URL, password: String, name: String) async throws -> Credential
-
     /// 服务器已经有哪些 key（`POST /api/v1/photo-sync/lookup`）。空数组可用来检查令牌是否有效。
+    ///
+    /// - Throws: ``CicadaAPIError``。
     func lookup(keys: [String], credential: Credential) async throws -> Set<String>
 }
 
-/// 服务器接口的错误。
+/// 相册同步接口的错误。
 public enum CicadaAPIError: Error, Equatable {
-    /// 密码不对。
-    case loginFailed
-    /// 登录失败次数太多，`retryAfter` 秒后再试。
-    case throttled(retryAfter: Int?)
-    /// 服务器还没设置登录密码。
-    case passwordNotSet
     /// 令牌无效或被撤销。
     case unauthorized
     /// 其它业务错误。
@@ -144,16 +139,6 @@ public enum CicadaAPIError: Error, Equatable {
     case invalidResponse
     /// 网络错误。
     case transport(String)
-}
-
-/// 设备令牌的保存位置（钥匙串）。
-public protocol TokenStore: Sendable {
-    /// 读取；没有时返回 nil。
-    func load() async throws -> Credential?
-    /// 保存。
-    func save(_ credential: Credential) async throws
-    /// 删除。
-    func clear() async throws
 }
 
 /// 计算服务器认的 key。

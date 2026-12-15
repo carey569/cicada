@@ -1,6 +1,6 @@
-# Cicada 同步（iOS）
+# Cicada（iOS）
 
-把 iPhone 相册里的图片在 Wi-Fi 下自动上传原图到 Cicada。设计见 [iPhone 相册自动同步](../docs/design/2026-12-14-ios-photo-sync-design.md)。
+Cicada 的 iPhone 原生 App：记、库、我，以及在 Wi-Fi 下把相册里的图片自动上传原图。设计见 [iPhone 原生 App](../docs/design/2026-12-15-ios-native-app-design.md) 和 [iPhone 相册自动同步](../docs/design/2026-12-14-ios-photo-sync-design.md)。
 
 只装在自己的手机上，用免费 Apple ID 签名，不上架。
 
@@ -8,10 +8,17 @@
 
 | 位置 | 内容 |
 |---|---|
-| `project.yml` | XcodeGen 工程定义；生成的 `CicadaSync.xcodeproj` 不提交 |
+| `project.yml` | XcodeGen 工程定义；生成的 `Cicada.xcodeproj` 不提交 |
 | `Config/` | 构建配置；`Local.xcconfig`（不提交）放本机的开发者团队和 bundle id 前缀 |
-| `CicadaKit/` | Swift Package：`CicadaDomain`（同步项状态机、重试、同步条件）→ `CicadaApplication`（`SyncEngine` 和端口）→ `CicadaAdapters`（SQLite 队列、HTTP 客户端、key 计算、上传请求和响应归类）。依赖只能向内 |
-| `CicadaSync/` | App：PhotoKit、后台上传、网络、钥匙串、后台任务（`Adapters/`），界面（`UI/`），组合根 `AppEnvironment.swift` |
+| `CicadaKit/` | Swift Package，依赖只能向内：`CicadaDomain`（领域模型和规则：记录、设备、用量、中文日期写法、同步项状态机）→ `CicadaApplication`（用例和端口：会话、记录、设备、用量、`SyncEngine`；`APIError`）→ `CicadaAdapters`（HTTP 客户端、接口 DTO、错误码提示、SQLite 队列、上传请求）。每层按功能分子目录：`Core/`、`Session/`、`Records/`、`Settings/`、`Sync/` |
+| `Cicada/` | App：组合根 `AppEnvironment.swift`；`App/`（根视图、标签页、登录状态 `SessionStore`、功能的生命周期钩子 `AppFeature`）；`Adapters/`（PhotoKit、后台上传、网络、钥匙串、后台任务、图片加载 `ImageLoader`）；`Shared/`（共用的视图）；`Features/`（登录、记、库、我、相册同步） |
+
+### 加一个功能
+
+- 界面放 `Cicada/Features/<功能>/`，根视图自己带 `NavigationStack`。
+- 接口：领域模型放 `CicadaDomain/<功能>/`，端口放 `CicadaApplication/<功能>/`，HTTP 实现和 DTO 放 `CicadaAdapters/<功能>/`，用 `APIClient` 发请求；同一个 target 里文件名不能重复。
+- 服务：在自己的文件里 `extension AppEnvironment { static let ... }`，或放进 `Features/<功能>/<功能>Feature.swift`；启动、回到前台、登录、退出、后台 `URLSession` 唤起这些时机实现 `AppFeature` 的方法。
+- 401 不用处理：任何请求得到 401，`SessionStore` 都会回到登录页。错误提示用 `ErrorMessages.message(for:)`。
 
 ## 常用命令
 
@@ -25,9 +32,9 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 |---|---|
 | 生成工程 | `xcodegen generate`（改了 `project.yml` 或增删文件后重新生成） |
 | 单元测试 | `cd CicadaKit && swift test`（在 macOS 上跑，不需要模拟器） |
-| 编译检查 | `xcodebuild -project CicadaSync.xcodeproj -scheme CicadaSync -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` |
-| 格式化 | `xcrun swift-format format -i -r CicadaKit CicadaSync` |
-| 格式检查 | `xcrun swift-format lint --strict -r CicadaKit CicadaSync`（规则在 `.swift-format`） |
+| 编译检查 | `xcodebuild -project Cicada.xcodeproj -scheme Cicada -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`，要求零警告 |
+| 格式化 | `xcrun swift-format format -i -r CicadaKit Cicada` |
+| 格式检查 | `xcrun swift-format lint --strict -r CicadaKit Cicada`（规则在 `.swift-format`） |
 
 ## 装到 iPhone（免费 Apple ID）
 
@@ -37,7 +44,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 2. `cp Config/Local.xcconfig.example Config/Local.xcconfig`，填上：
    - `DEVELOPMENT_TEAM`：个人团队的 Team ID（在 Accounts 里选中团队可以看到，或在 Xcode 的 Signing & Capabilities 里选一次团队后从工程设置里抄）。
    - `CICADA_BUNDLE_ID_PREFIX`：自己的反向域名，比如 `com.yourname.cicada`。免费账号的 bundle id 必须全球唯一。
-3. `xcodegen generate`，用 Xcode 打开 `CicadaSync.xcodeproj`。
+3. `xcodegen generate`，用 Xcode 打开 `Cicada.xcodeproj`。
 4. 用数据线把 iPhone 连到 Mac，iPhone 上点「信任这台电脑」。
 5. iPhone：设置 → 隐私与安全性 → 开发者模式 → 打开，按提示重启。
 6. Xcode 顶部选自己的 iPhone，点运行（⌘R）。
@@ -52,8 +59,8 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 ## 第一次试用
 
-1. 打开 App → 登录：服务器默认 `https://cicada.agentai.ac.cn`，密码是网页版的登录密码。设备令牌只能上传照片，可以在网页「我」页撤销。
-2. 先打开「调试 → 只同步最近 20 张」，再打开「自动同步」，允许访问**所有照片**。
+1. 打开 App → 登录：服务器默认 `https://cicada.agentai.ac.cn`，密码是网页版的登录密码。设备令牌存在钥匙串里，可以在网页「我」页撤销；撤销后 App 回到登录页。从旧版「Cicada 同步」升级的要重新登录一次（旧令牌只能同步照片），同步进度保留。
+2. 「我」→「相册同步」：先打开「调试 → 只同步最近 20 张」，再打开「自动同步」，允许访问**所有照片**。
 3. 连着 Wi-Fi 点「现在同步」，到网页版「库」里确认照片、拍摄时间都对。
 4. 没问题后关掉调试开关，开始补传历史照片。点「现在同步」后切到后台也会继续，系统会显示进度；没传完的会在夜里充电时由系统安排继续。
 

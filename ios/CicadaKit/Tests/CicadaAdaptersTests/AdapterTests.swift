@@ -267,49 +267,12 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
 }
 
-@Suite("服务器接口客户端", .serialized)
+@Suite("相册同步的查询接口", .serialized)
 struct HTTPCicadaAPITests {
     private func makeAPI() -> HTTPCicadaAPI {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
-        return HTTPCicadaAPI(session: session, meteredSafeSession: session)
-    }
-
-    @Test("登录设备：成功返回令牌，请求带 CSRF 头")
-    func registerDevice() async throws {
-        StubProtocol.set(
-            .init(
-                status: 201,
-                body: #"{"code":"OK","message":"成功","data":{"id":"3","name":"iPhone","token":"abc"},"requestId":"r"}"#,
-                headers: [:]
-            )
-        )
-        let result = try await makeAPI().registerDevice(server: server, password: "pw", name: "iPhone")
-        #expect(result == Credential(server: server, token: "abc", deviceId: "3", deviceName: "iPhone"))
-        let request = try #require(StubProtocol.requests.first)
-        #expect(request.url?.absoluteString == "https://cicada.example.com/api/v1/devices")
-        #expect(request.httpMethod == "POST")
-        #expect(request.value(forHTTPHeaderField: "X-Cicada-Csrf") == "1")
-        let sent = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: String]
-        #expect(sent == ["password": "pw", "name": "iPhone"])
-    }
-
-    @Test("登录设备的错误码")
-    func registerErrors() async throws {
-        StubProtocol.set(.init(status: 401, body: #"{"code":"LOGIN_FAILED","message":"密码不对"}"#, headers: [:]))
-        await #expect(throws: CicadaAPIError.loginFailed) {
-            try await makeAPI().registerDevice(server: server, password: "x", name: "y")
-        }
-        StubProtocol.set(
-            .init(status: 429, body: #"{"code":"LOGIN_THROTTLED","message":"稍后"}"#, headers: ["Retry-After": "60"]))
-        await #expect(throws: CicadaAPIError.throttled(retryAfter: 60)) {
-            try await makeAPI().registerDevice(server: server, password: "x", name: "y")
-        }
-        StubProtocol.set(.init(status: 409, body: #"{"code":"PASSWORD_NOT_SET","message":"未设置"}"#, headers: [:]))
-        await #expect(throws: CicadaAPIError.passwordNotSet) {
-            try await makeAPI().registerDevice(server: server, password: "x", name: "y")
-        }
+        return HTTPCicadaAPI(session: URLSession(configuration: config))
     }
 
     @Test("查询已有照片：带令牌；401 转成 unauthorized")
@@ -335,7 +298,11 @@ struct HTTPCicadaAPITests {
             Issue.record("500 应该抛错")
         } catch CicadaAPIError.server(let status, let code, _) {
             #expect(status == 500)
-            #expect(code == "HTTP_500")
+            #expect(code == "INTERNAL")
+        }
+        StubProtocol.set(.init(status: 200, body: "{}", headers: [:]))
+        await #expect(throws: CicadaAPIError.invalidResponse) {
+            _ = try await makeAPI().lookup(keys: [], credential: credential)
         }
     }
 }

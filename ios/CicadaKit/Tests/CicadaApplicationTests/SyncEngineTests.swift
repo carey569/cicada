@@ -106,8 +106,21 @@ struct SyncEngineTests {
         #expect(try await h.engine.snapshot().phase == .needsReauth)
         #expect(await h.engine.run(mode: .untilIdle) == .blocked(.needsReauth))
 
-        try await h.engine.signIn(server: testServer, password: "secret", deviceName: "iPhone")
+        await h.engine.sessionIsActive(testCredential)
         #expect(try await h.engine.settings().needsReauth == false)
+    }
+
+    @Test("令牌失效时通知 App")
+    func unauthorizedHandler() async throws {
+        let h = Harness()
+        let calls = ProgressLog()
+        await h.engine.setUnauthorizedHandler { calls.append(1) }
+        await h.seed(["a": 1])
+        await h.api.setLookupError(CicadaAPIError.unauthorized)
+        try await h.engine.setEnabled(true)
+        _ = await h.engine.run(mode: .untilIdle)
+        await h.engine.handleUploadResult(key: "k-a", outcome: .unauthorized)
+        #expect(calls.values.count == 2)
     }
 
     @Test("查询时令牌失效也会暂停")
@@ -278,37 +291,46 @@ struct SyncEngineTests {
         #expect(!second.cache.contains("stray.heic"))
     }
 
-    @Test("登录：地址必须是 https；换服务器清空队列")
-    func signIn() async throws {
-        let h = Harness(signedIn: false)
-        await #expect(throws: SyncEngineError.invalidServer) {
-            try await h.engine.signIn(
-                server: URL(string: "http://cicada.example.com")!,
-                password: "secret",
-                deviceName: "x"
-            )
-        }
-        await #expect(throws: CicadaAPIError.loginFailed) {
-            try await h.engine.signIn(server: testServer, password: "wrong", deviceName: "x")
-        }
-        let credential = try await h.engine.signIn(
-            server: URL(string: "https://Cicada.Example.com/some/path?q=1")!,
-            password: "secret",
-            deviceName: "iPhone"
-        )
-        #expect(credential.server.absoluteString == "https://cicada.example.com")
-
+    @Test("登录后换了服务器：清空队列，重新扫描、重新上传")
+    func serverChange() async throws {
+        let h = Harness()
+        await h.engine.sessionIsActive(testCredential)
         await h.seed(["a": 1])
         try await h.engine.setEnabled(true)
         _ = await h.engine.run(mode: .untilIdle)
         #expect(await h.status("a") == .uploading)
 
-        try await h.engine.signIn(
-            server: URL(string: "https://other.example.com")!, password: "secret", deviceName: "x")
+        await h.engine.sessionIsActive(testCredential)
+        #expect(await h.status("a") == .uploading, "同一个服务器重复确认不清空")
+
+        let other = Credential(
+            server: URL(string: "https://other.example.com")!, token: "tok-2", deviceId: "2", deviceName: "x")
+        await h.tokens.save(other)
+        await h.engine.sessionIsActive(other)
         #expect(await h.status("a") == nil)
         #expect(await h.store.meta(.changeToken) == nil)
+        #expect(await h.store.meta(.server) == "https://other.example.com")
         _ = await h.engine.run(mode: .untilIdle)
         #expect(await h.status("a") == .uploading)
+    }
+
+    @Test("旧版没记服务器：退出时记下，下次登录别的服务器时清空队列")
+    func legacyServerRemembered() async throws {
+        let h = Harness()
+        await h.seed(["a": 1])
+        try await h.engine.setEnabled(true)
+        _ = await h.engine.run(mode: .untilIdle)
+        #expect(await h.store.meta(.server) == nil)
+
+        await h.tokens.clear()
+        await h.engine.sessionDidEnd(testCredential)
+        #expect(await h.store.meta(.server) == testServer.absoluteString)
+
+        let other = Credential(
+            server: URL(string: "https://other.example.com")!, token: "tok-2", deviceId: "2", deviceName: "x")
+        await h.tokens.save(other)
+        await h.engine.sessionIsActive(other)
+        #expect(await h.status("a") == nil)
     }
 
     @Test("退出登录：取消上传，进度保留")
@@ -317,10 +339,13 @@ struct SyncEngineTests {
         await h.seed(["a": 1])
         try await h.engine.setEnabled(true)
         _ = await h.engine.run(mode: .untilIdle)
-        try await h.engine.signOut()
+        await h.tokens.clear()
+        await h.engine.sessionDidEnd(testCredential)
+        #expect(await h.uploader.cancelCount == 1)
         #expect(try await h.engine.credential() == nil)
         #expect(await h.status("a") == .exported)
         #expect(try await h.engine.snapshot().phase == .notSignedIn)
+        #expect(try await h.engine.settings().enabled, "开关保留，重新登录后继续同步")
     }
 
     @Test("没有相册权限时不扫描")

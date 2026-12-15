@@ -4,7 +4,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// 主页面的状态和操作。
+/// 相册同步页的状态和操作。登录、退出由 `SessionStore` 负责，这里只管同步。
 @MainActor
 @Observable
 final class SyncViewModel {
@@ -45,10 +45,13 @@ final class SyncViewModel {
                 guard await ensurePhotoAccess() else { return }
                 try await engine.setEnabled(true)
                 await environment.background.scheduleAll()
+                await refresh()
+                await environment.photoSyncReporter.reportIfNeeded()
                 await syncNow()
             } else {
                 try await engine.setEnabled(false)
                 environment.background.cancelScheduled()
+                await environment.photoSyncReporter.reportIfNeeded()
             }
         } catch {
             message = "切换自动同步失败：\(error)"
@@ -74,36 +77,6 @@ final class SyncViewModel {
             return
         }
         _ = await engine.run(mode: .untilIdle)
-        await refresh()
-    }
-
-    /// 登录设备。
-    ///
-    /// - Returns: 成功返回 true。
-    func signIn(server: String, password: String, deviceName: String) async -> Bool {
-        guard let url = URL(string: server.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            message = "服务器地址不对"
-            return false
-        }
-        isWorking = true
-        defer { isWorking = false }
-        do {
-            try await engine.signIn(server: url, password: password, deviceName: deviceName)
-            await refresh()
-            return true
-        } catch {
-            message = Self.describe(error)
-            return false
-        }
-    }
-
-    /// 退出登录。
-    func signOut() async {
-        do {
-            try await engine.signOut()
-        } catch {
-            message = "退出登录失败：\(error)"
-        }
         await refresh()
     }
 
@@ -134,7 +107,7 @@ final class SyncViewModel {
             if !granted { message = "没有相册权限，无法同步" }
             return granted
         case .denied:
-            message = "相册权限被关闭了，请在「设置」里允许 Cicada 同步访问所有照片"
+            message = "相册权限被关闭了，请在「设置」里允许 Cicada 访问所有照片"
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 await UIApplication.shared.open(url)
             }
@@ -143,25 +116,6 @@ final class SyncViewModel {
     }
 
     // MARK: - 文案
-
-    static func describe(_ error: any Error) -> String {
-        switch error {
-        case SyncEngineError.invalidServer:
-            return "服务器地址必须以 https:// 开头"
-        case CicadaAPIError.loginFailed:
-            return "密码不正确"
-        case CicadaAPIError.throttled(let retryAfter):
-            return retryAfter.map { "尝试次数太多，请 \($0) 秒后再试" } ?? "尝试次数太多，请稍后再试"
-        case CicadaAPIError.passwordNotSet:
-            return "服务器还没有设置登录密码"
-        case CicadaAPIError.transport(let reason):
-            return "连不上服务器：\(reason)"
-        case CicadaAPIError.server(_, let code, let message):
-            return "服务器返回错误：\(message)（\(code)）"
-        default:
-            return "登录失败：\(error)"
-        }
-    }
 
     static func describe(_ phase: SyncPhase) -> String {
         switch phase {

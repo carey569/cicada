@@ -6,18 +6,15 @@ import UIKit
 struct CicadaApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @State private var model = SyncViewModel(environment: .shared)
 
     var body: some Scene {
         WindowGroup {
-            ContentView(model: model)
+            RootView()
+                .environment(AppEnvironment.shared.session)
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task {
-                await AppEnvironment.shared.foregroundSync()
-                await model.refresh()
-            }
+            AppEnvironment.shared.didBecomeActive()
         }
     }
 }
@@ -29,7 +26,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         let environment = AppEnvironment.shared
-        // 后台任务的处理函数必须在启动结束前登记。
+        // 后台任务的处理函数必须在启动结束前登记（各功能的在 start() 里通过 AppFeature.didFinishLaunching 登记）。
         environment.background.register()
         environment.start()
         return true
@@ -40,7 +37,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
-        // AppEnvironment.shared 已经重建了同一个标识符的后台会话，结果会从它的代理回来。
-        AppEnvironment.shared.setBackgroundEventsCompletion(completionHandler)
+        // 同步上传的会话在 AppEnvironment.shared 里已经重建，其它的交给认领它的功能。
+        AppEnvironment.shared.handleBackgroundURLSessionEvents(identifier: identifier, completion: completionHandler)
     }
 }

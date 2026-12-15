@@ -2,57 +2,20 @@ import CicadaApplication
 import CicadaDomain
 import SwiftUI
 
-/// 唯一的页面：连接、开关、状态、现在同步、调试。
-struct ContentView: View {
+/// 相册同步页（从「我」进入）：开关、状态、现在同步、调试。登录用 App 的登录凭据。
+struct SyncSettingsView: View {
     @Bindable var model: SyncViewModel
-    @State private var showingLogin = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                connectionSection
-                if model.snapshot?.credential != nil {
-                    syncSection
-                    statusSection
-                    debugSection
-                }
-            }
-            .navigationTitle("Cicada 同步")
-            .sheet(isPresented: $showingLogin) {
-                LoginView(model: model)
-            }
-            .alert(
-                "提示",
-                isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
-            ) {
-                Button("好") { model.message = nil }
-            } message: {
-                Text(model.message ?? "")
-            }
-            .task { await model.keepRefreshing() }
+        Form {
+            syncSection
+            statusSection
+            debugSection
         }
-    }
-
-    // MARK: - 连接
-
-    @ViewBuilder
-    private var connectionSection: some View {
-        Section("连接") {
-            if let credential = model.snapshot?.credential {
-                LabeledContent("设备", value: credential.deviceName)
-                LabeledContent("服务器", value: credential.server.host() ?? credential.server.absoluteString)
-                if model.snapshot?.phase == .needsReauth {
-                    Button("令牌已失效，重新登录") { showingLogin = true }
-                }
-                Button("退出登录", role: .destructive) {
-                    Task { await model.signOut() }
-                }
-            } else {
-                Text("登录后，相册里的图片会在 Wi-Fi 下自动上传原图到你的 Cicada。")
-                    .foregroundStyle(.secondary)
-                Button("登录") { showingLogin = true }
-            }
-        }
+        .navigationTitle("相册同步")
+        .navigationBarTitleDisplayMode(.inline)
+        .errorAlert($model.message)
+        .task { await model.keepRefreshing() }
     }
 
     // MARK: - 开关
@@ -87,7 +50,7 @@ struct ContentView: View {
                 }
             }
         } footer: {
-            Text("只在 Wi-Fi 下导出和上传；个人热点和低数据模式下不传。点「现在同步」后切到后台也会继续，系统会显示进度。")
+            Text("相册里的图片会在 Wi-Fi 下自动上传原图到你的 Cicada；个人热点和低数据模式下不传。点「现在同步」后切到后台也会继续，系统会显示进度。")
         }
     }
 
@@ -134,55 +97,14 @@ struct ContentView: View {
     }
 
     private static func format(_ date: Date) -> String {
-        date.formatted(.dateTime.month().day().hour().minute())
-    }
-}
-
-/// 登录：服务器地址、密码、设备名。
-struct LoginView: View {
-    @Bindable var model: SyncViewModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var server = AppEnvironment.defaultServer
-    @State private var password = ""
-    @State private var deviceName = UIDevice.current.name
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("服务器地址", text: $server)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("登录密码", text: $password)
-                    TextField("设备名", text: $deviceName)
-                } footer: {
-                    Text("用网页版 Cicada 的登录密码换一个只能上传照片的设备令牌，可以在网页「我」页里撤销。")
-                }
-            }
-            .navigationTitle("登录")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("登录") {
-                        Task {
-                            if await model.signIn(server: server, password: password, deviceName: deviceName) {
-                                dismiss()
-                            }
-                        }
-                    }
-                    .disabled(password.isEmpty || deviceName.isEmpty || model.isWorking)
-                }
-            }
-        }
+        DisplayDate.shortDateTime(date, in: AppEnvironment.shared.session.timeZone)
     }
 }
 
 /// 失败和跳过的照片，以及原因。
 struct ProblemsView: View {
     @Bindable var model: SyncViewModel
+    @Environment(\.timeZone) private var timeZone
 
     var body: some View {
         List {
@@ -202,7 +124,7 @@ struct ProblemsView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         if let createdAt = item.createdAt {
-                            Text("拍摄于 \(createdAt.formatted(date: .abbreviated, time: .shortened))")
+                            Text("拍摄于 \(DisplayDate.dateTime(createdAt, in: timeZone))")
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }

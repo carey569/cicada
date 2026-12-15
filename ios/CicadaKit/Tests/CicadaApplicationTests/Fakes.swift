@@ -167,16 +167,9 @@ actor FakeAPI: CicadaAPI {
     var known: Set<String> = []
     var lookups: [[String]] = []
     var lookupError: (any Error)?
-    var registeredServers: [URL] = []
 
     func setKnown(_ keys: Set<String>) { known = keys }
     func setLookupError(_ error: (any Error)?) { lookupError = error }
-
-    func registerDevice(server: URL, password: String, name: String) throws -> Credential {
-        guard password == "secret" else { throw CicadaAPIError.loginFailed }
-        registeredServers.append(server)
-        return Credential(server: server, token: "tok-\(registeredServers.count)", deviceId: "1", deviceName: name)
-    }
 
     func lookup(keys: [String], credential: Credential) throws -> Set<String> {
         if let lookupError { throw lookupError }
