@@ -123,13 +123,17 @@ export async function fetchSyncDevices(signal?: AbortSignal): Promise<SyncDevice
   return dto.items.map((item) => {
     const createdAt = new Date(item.createdAt);
     const lastUsedAt = item.lastUsedAt === null ? undefined : new Date(item.lastUsedAt);
-    const idleDays = Math.floor((now - (lastUsedAt ?? createdAt).getTime()) / DAY_MS);
+    const lastSyncedAt = item.photoSyncSeenAt === null ? undefined : new Date(item.photoSyncSeenAt);
+    const idleDays = Math.floor((now - (lastSyncedAt ?? createdAt).getTime()) / DAY_MS);
     return {
       id: item.id,
       name: item.name,
+      access: item.scope === 'app' ? 'full' : 'photoSyncOnly',
       createdAt,
       lastUsedAt,
-      idleDays: idleDays >= SYNC_IDLE_DAYS ? idleDays : undefined,
+      photoSyncEnabled: item.photoSyncEnabled,
+      lastSyncedAt,
+      idleDays: item.photoSyncEnabled && idleDays >= SYNC_IDLE_DAYS ? idleDays : undefined,
     };
   });
 }

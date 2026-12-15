@@ -18,6 +18,8 @@ def _to_domain(row: DeviceTokenRow) -> DeviceToken:
         last_used_at=row.last_used_at,
         revoked_at=row.revoked_at,
         idle_alerted_at=row.idle_alerted_at,
+        photo_sync_enabled=row.photo_sync_enabled,
+        photo_sync_seen_at=row.photo_sync_seen_at,
     )
 
 
@@ -38,6 +40,8 @@ class SqlDeviceTokenRepository:
             last_used_at=device.last_used_at,
             revoked_at=device.revoked_at,
             idle_alerted_at=device.idle_alerted_at,
+            photo_sync_enabled=device.photo_sync_enabled,
+            photo_sync_seen_at=device.photo_sync_seen_at,
         )
         self._session.add(row)
         await self._session.flush()
@@ -72,7 +76,7 @@ class SqlDeviceTokenRepository:
         return [_to_domain(r) for r in rows]
 
     async def save(self, device: DeviceToken) -> None:
-        """保存使用时间、撤销时间、提醒时间。"""
+        """保存使用时间、撤销时间、提醒时间和相册同步状态。"""
         if device.id is None:
             raise ValueError("设备还没有 ID")
         await self._session.execute(
@@ -82,5 +86,7 @@ class SqlDeviceTokenRepository:
                 last_used_at=device.last_used_at,
                 revoked_at=device.revoked_at,
                 idle_alerted_at=device.idle_alerted_at,
+                photo_sync_enabled=device.photo_sync_enabled,
+                photo_sync_seen_at=device.photo_sync_seen_at,
             )
         )

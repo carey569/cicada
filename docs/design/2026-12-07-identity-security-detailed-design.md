@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-14（HEIC 入白名单、设备令牌，见 iOS 相册同步设计）
+- 最后更新：2026-12-15（设备令牌加 app 权限，见 iPhone 原生 App 设计；2026-12-14 HEIC 入白名单、设备令牌，见 iOS 相册同步设计）
 - 状态：评审中
 
 对应总方案 [§1.3 设计原则 6](2026-12-07-cicada-design.md)、§4.3（抓链接防 SSRF、大小限制）、§4.7、§13；共用约定见 [详细设计索引](2026-12-07-detailed-design-index.md)。
@@ -411,7 +411,7 @@ class VerifySession:
 
 ### 4.3 Logout
 
-`Logout(all_devices: bool)`：`all_devices=True` 时把纪元加一并写事件；路由无论哪种情况都清除 Cookie。
+`Logout(all_devices: bool)`：`all_devices=True` 时把纪元加一并写事件；网页会话退出时路由清除 Cookie。用设备令牌（iPhone App）退出时撤销这个令牌，不动 Cookie，见 [iPhone 原生 App 设计](2026-12-15-ios-native-app-design.md) §3.1。
 
 ### 4.4 SetPassword 与命令行
 

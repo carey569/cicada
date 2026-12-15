@@ -9,7 +9,7 @@ import { SyncDevices } from '../components/SyncDevices';
 import { ThemeSwitch } from '../components/ThemeSwitch';
 import { UsageSummary } from '../components/UsageSummary';
 
-/** 我：推送开关与测试推送、相册同步设备、本月用量、外观、数据导出、版本、退出登录。 */
+/** 我：推送开关与测试推送、iPhone App 设备、本月用量、外观、数据导出、版本、退出登录。 */
 export function SettingsPage() {
   const pendingCount = usePendingUploadCount();
   const logout = useLogout();
@@ -26,7 +26,7 @@ export function SettingsPage() {
         </section>
         <section aria-labelledby="sync-heading" className="flex flex-col gap-2">
           <h2 id="sync-heading" className="text-sm font-semibold text-muted">
-            相册同步
+            iPhone App
           </h2>
           <SyncDevices />
         </section>

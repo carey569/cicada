@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from cicada.identity.adapters.api.cookies import SessionCookie
-from cicada.identity.adapters.api.deps import current_session
+from cicada.identity.adapters.api.deps import current_auth
 from cicada.identity.adapters.api.schemas import LoginIn, LoginOut, LogoutIn, MeOut
+from cicada.identity.app.devices import RevokeDevice, VerifiedDevice
 from cicada.identity.app.login import Login, LoginCommand
 from cicada.identity.app.logout import Logout, LogoutCommand
 from cicada.identity.app.verify_session import VerifiedSession
@@ -37,7 +38,12 @@ def _error_doc(description: str) -> dict[str, object]:
 
 
 def build_router(
-    *, login: Login, logout: Logout, cookie: SessionCookie, timezone: TimezoneProvider
+    *,
+    login: Login,
+    logout: Logout,
+    revoke_device: RevokeDevice,
+    cookie: SessionCookie,
+    timezone: TimezoneProvider,
 ) -> APIRouter:
     """创建 ``/auth`` 路由。"""
     router = APIRouter(prefix="/auth", tags=["auth"])
@@ -79,7 +85,7 @@ def build_router(
 
     @router.post(
         "/logout",
-        summary="退出登录（清除 Cookie；allDevices 为 true 时所有设备都退出）",
+        summary="退出登录（清除 Cookie 或撤销设备令牌；allDevices 为 true 时所有设备都退出）",
         response_model=ApiResponse[None],
         responses={
             401: _error_doc("UNAUTHENTICATED：未登录"),
@@ -87,10 +93,13 @@ def build_router(
         },
     )
     async def logout_route(
-        _session: Annotated[VerifiedSession, Depends(current_session)],
+        auth: Annotated[VerifiedSession | VerifiedDevice, Depends(current_auth)],
         body: LogoutIn | None = None,
     ) -> JSONResponse:
         await logout(LogoutCommand(all_devices=body is not None and body.all_devices))
+        if isinstance(auth, VerifiedDevice):
+            await revoke_device(auth.id)
+            return ok(None)
         return ok(None, headers={"Set-Cookie": cookie.clear_header()})
 
     @router.get(
@@ -100,14 +109,9 @@ def build_router(
         responses={401: _error_doc("UNAUTHENTICATED：未登录或登录已失效")},
     )
     async def me_route(
-        session: Annotated[VerifiedSession, Depends(current_session)],
+        auth: Annotated[VerifiedSession | VerifiedDevice, Depends(current_auth)],
     ) -> JSONResponse:
-        return ok(
-            MeOut(
-                authenticated=True,
-                expires_at=session.session.expires_at,
-                timezone=await timezone(),
-            )
-        )
+        expires_at = auth.session.expires_at if isinstance(auth, VerifiedSession) else None
+        return ok(MeOut(authenticated=True, expires_at=expires_at, timezone=await timezone()))
 
     return router

@@ -12,7 +12,7 @@ export async function fetchMe(signal?: AbortSignal): Promise<Session> {
   const dto = await request<MeDto>('/api/v1/auth/me', { signal });
   return {
     authenticated: dto.authenticated ?? true,
-    expiresAt: new Date(dto.expiresAt),
+    expiresAt: dto.expiresAt === null ? undefined : new Date(dto.expiresAt),
     timeZone: dto.timezone,
   };
 }

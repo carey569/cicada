@@ -45,12 +45,17 @@ export interface ExportProgress {
   total: number | undefined;
 }
 
-/** 用设备令牌同步照片的设备（iPhone 相册同步 App）。 */
+/** 用设备令牌登录的 iPhone App。 */
 export interface SyncDevice {
   id: string;
   name: string;
+  /** full：完整的 App；photoSyncOnly：旧版只能同步照片的 App */
+  access: 'full' | 'photoSyncOnly';
   createdAt: Date;
   lastUsedAt: Date | undefined;
-  /** 超过 3 天没联系服务器时是几天（签名过期、App 被划掉）；正常时为 undefined */
+  /** App 里的「自动同步」是否开着 */
+  photoSyncEnabled: boolean;
+  lastSyncedAt: Date | undefined;
+  /** 开着自动同步、超过 3 天没同步时是几天（签名过期、App 被划掉）；其它情况为 undefined */
   idleDays: number | undefined;
 }

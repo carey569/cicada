@@ -1,7 +1,7 @@
 """identity 模块的组装：``build(ctx) -> DomainModule``。
 
 - 路由：``POST /auth/login``、``POST /auth/logout``、``GET /auth/me``；设备令牌 ``/devices``。
-- 定时任务：每天 10:00 检查同步照片的设备，超过 3 天没联系就推送提醒（``identity.alert_idle_devices``）。
+- 定时任务：每天 10:00 检查开着自动同步的设备，超过 3 天没同步就推送提醒（``identity.alert_idle_devices``）。
 - 中间件：``SessionMiddleware``（全局鉴权 + CSRF），其它领域的路由不用做任何事就受保护；
   ``/photo-sync/`` 下的接口只认设备令牌。
 - 导出：``cli.set_password``（``cicada set-password``）、``cli.revoke_sessions``（``cicada revoke-sessions``）。
@@ -38,6 +38,7 @@ from cicada.identity.app.devices import (
     IssueDeviceToken,
     ListDevices,
     RevokeDevice,
+    SetPhotoSync,
     VerifyDeviceToken,
 )
 from cicada.identity.app.login import Login
@@ -131,6 +132,7 @@ def build_identity(
     epochs = SqlSessionEpochReader(ctx.database.session_factory)
     verify = VerifySession(tokens, epochs, clock)
     verify_device = VerifyDeviceToken(uow, epochs, clock)
+    revoke_device = RevokeDevice(uow, clock)
     alert_idle = AlertIdleDevices(
         uow, epochs, clock, alerts or NotificationsDeviceAlerts(ctx.exports)
     )
@@ -151,13 +153,15 @@ def build_identity(
             build_router(
                 login=login,
                 logout=logout,
+                revoke_device=revoke_device,
                 cookie=cookie,
                 timezone=ctx.settings_store.timezone_name,
             ),
             build_devices_router(
                 issue=IssueDeviceToken(login, uow, clock),
-                list_devices=ListDevices(uow, epochs),
-                revoke=RevokeDevice(uow, clock),
+                list_devices=ListDevices(uow, epochs, clock),
+                revoke=revoke_device,
+                set_photo_sync=SetPhotoSync(uow, clock),
             ),
         ],
         error_codes=ERROR_CODES,

@@ -48,7 +48,7 @@ SESSION_EXEMPT: frozenset[tuple[str, str]] = frozenset(
 """免会话名单：(方法, 路径)。只有登录本身（网页登录、设备登录）和健康检查。"""
 
 DEVICE_PATHS: Mapping[str, DeviceScope] = {"/api/v1/photo-sync/": DeviceScope.PHOTO_SYNC}
-"""只认设备令牌的路径前缀 → 需要的权限。"""
+"""只认设备令牌的路径前缀 → 需要的权限。其它路径带设备令牌时要求 ``app`` 权限，不带时认 Cookie。"""
 
 CSRF_FAILED_MESSAGE = "请求来源校验失败，请刷新页面后重试"
 WEBSOCKET_POLICY_VIOLATION = 1008
@@ -126,18 +126,19 @@ class SessionMiddleware:
             return
 
         device_scope = self._device_scope(path)
-        if device_scope is not None:
-            bearer = _bearer_token(headers)
+        bearer = _bearer_token(headers)
+        if device_scope is not None or bearer is not None:
+            required = device_scope or DeviceScope.APP
             if bearer is None or self.verify_device is None:
                 await error_response(401, "UNAUTHENTICATED")(scope, receive, send_wrapper)
                 return
             try:
-                device = await self.verify_device(bearer, device_scope)
+                device = await self.verify_device(bearer, required)
             except DeviceTokenInvalidError as err:
                 response = error_response(401, "UNAUTHENTICATED", str(err))
                 await response(scope, receive, send_wrapper)
                 return
-            scope.setdefault("state", {})[DEVICE_STATE_KEY] = device
+            _set_state(scope, DEVICE_STATE_KEY, device)
             await self.app(scope, receive, send_wrapper)
             return
 
@@ -154,8 +155,17 @@ class SessionMiddleware:
             await response(scope, receive, send_wrapper)
             return
 
-        scope.setdefault("state", {})[SESSION_STATE_KEY] = verified
+        _set_state(scope, SESSION_STATE_KEY, verified)
         await self.app(scope, receive, send_wrapper)
+
+
+def _set_state(scope: Scope, key: str, value: object) -> None:
+    """在请求 state 里放登录信息。
+
+    复制一份再放，不改传进来的字典：有的服务器（如测试用的 asgi-lifespan）让所有请求共用同一个
+    lifespan state 字典，直接改会让上一个请求的登录信息留给下一个请求。
+    """
+    scope["state"] = {**scope.get("state", {}), key: value}
 
 
 def _bearer_token(headers: Headers) -> str | None:

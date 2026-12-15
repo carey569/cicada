@@ -1,4 +1,4 @@
-"""用例：设备令牌的签发、校验、列出和撤销（iOS 相册同步设计 §3.1）。"""
+"""用例：设备令牌的签发、校验、列出、撤销和相册同步开关（iOS 相册同步设计 §3.1，原生 App 设计 §3）。"""
 
 import logging
 import secrets
@@ -37,11 +37,21 @@ class DeviceView:
     scope: DeviceScope
     created_at: datetime
     last_used_at: datetime | None
+    photo_sync_enabled: bool
+    photo_sync_seen_at: datetime | None
 
 
 def _view(device: DeviceToken) -> DeviceView:
     assert device.id is not None  # noqa: S101  存过库的设备一定有 ID
-    return DeviceView(device.id, device.name, device.scope, device.created_at, device.last_used_at)
+    return DeviceView(
+        id=device.id,
+        name=device.name,
+        scope=device.scope,
+        created_at=device.created_at,
+        last_used_at=device.last_used_at,
+        photo_sync_enabled=device.photo_sync_enabled,
+        photo_sync_seen_at=device.photo_sync_seen_at,
+    )
 
 
 @dataclass(frozen=True)
@@ -117,7 +127,7 @@ class VerifiedDevice:
 
 
 class VerifyDeviceToken:
-    """鉴权中间件在设备接口的每个请求上调用：查令牌、检查纪元和权限，必要时记下使用时间。"""
+    """鉴权中间件在带设备令牌的每个请求上调用：查令牌、检查纪元、有效期和权限，必要时记下使用时间。"""
 
     def __init__(self, uow: UnitOfWorkFactory, epochs: SessionEpochReader, clock: Clock) -> None:
         self._uow = uow
@@ -128,37 +138,79 @@ class VerifyDeviceToken:
         """校验。
 
         Raises:
-            DeviceTokenInvalidError: 令牌不存在、已撤销、纪元已变，或没有这个权限。
+            DeviceTokenInvalidError: 令牌不存在、已撤销、纪元已变、30 天没用过，或没有这个权限。
         """
         token_hash = hash_token(token)
         async with self._uow() as uow:
             device = await uow.devices.find_by_hash(token_hash)
         epoch = await self._epochs.current_epoch()
-        if device is None or device.id is None or not device.allows(scope, epoch):
-            raise DeviceTokenInvalidError
         now = self._clock.now()
-        if device.touch(now):
+        if device is None or device.id is None or not device.allows(scope, epoch, now):
+            raise DeviceTokenInvalidError
+        photo_sync = scope is DeviceScope.PHOTO_SYNC
+        if device.touch(now, photo_sync=photo_sync):
             async with self._uow() as uow:
                 current = await uow.devices.find(device.id, for_update=True)
-                if current is not None and current.touch(now):
+                if current is not None and current.touch(now, photo_sync=photo_sync):
                     await uow.devices.save(current)
                     await uow.commit()
         return VerifiedDevice(device.id, device.name, device.scope)
 
 
 class ListDevices:
-    """有效的设备（没撤销，且签发后没有「让所有设备下线」过）。"""
+    """有效的设备（没撤销、签发后没有「让所有设备下线」过、30 天内用过）。"""
 
-    def __init__(self, uow: UnitOfWorkFactory, epochs: SessionEpochReader) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, epochs: SessionEpochReader, clock: Clock) -> None:
         self._uow = uow
         self._epochs = epochs
+        self._clock = clock
 
     async def __call__(self) -> list[DeviceView]:
         """执行。"""
         epoch = await self._epochs.current_epoch()
+        now = self._clock.now()
         async with self._uow() as uow:
             devices = await uow.devices.list_unrevoked()
-        return [_view(d) for d in devices if d.is_active(epoch)]
+        return [_view(d) for d in devices if d.is_usable(epoch, now)]
+
+
+@dataclass(frozen=True)
+class SetPhotoSyncCommand:
+    """App 报告「自动同步」开关的状态。"""
+
+    device_id: int
+    enabled: bool
+
+
+class SetPhotoSync:
+    """记下 App 的「自动同步」开关：只有开着才提醒「同步停了」。"""
+
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+        self._uow = uow
+        self._clock = clock
+
+    async def __call__(self, cmd: SetPhotoSyncCommand) -> DeviceView:
+        """执行。
+
+        Raises:
+            DeviceNotFoundError: 不存在或已撤销。
+        """
+        async with self._uow() as uow:
+            device = await uow.devices.find(cmd.device_id, for_update=True)
+            if device is None or device.revoked_at is not None:
+                raise DeviceNotFoundError
+            if device.photo_sync_enabled != cmd.enabled:
+                device.set_photo_sync(cmd.enabled, self._clock.now())
+                await uow.devices.save(device)
+                await uow.events.append(
+                    "identity.device.photo_sync_changed",
+                    DEVICE_SUBJECT,
+                    str(cmd.device_id),
+                    {"enabled": cmd.enabled},
+                )
+                await uow.commit()
+        logger.info("设备 %s 的相册同步：%s", cmd.device_id, "开" if cmd.enabled else "关")
+        return _view(device)
 
 
 class RevokeDevice:
@@ -195,12 +247,12 @@ def idle_alert_body(name: str, days: int) -> str:
     return (
         f"「{name}」已经 {days} 天没有同步照片。可能是 App 的签名过期了（免费签名 7 天要用 Xcode "
         "重新安装一次），或者 App 在多任务界面被划掉了，打开 App 看看。不再用这台设备的话，"
-        "可以在「我」页撤销它。"
+        "可以在「我」页撤销它；不想再同步照片的话，在 App 里关掉「自动同步」。"
     )
 
 
 class AlertIdleDevices:
-    """每天检查一次：有效的设备超过 3 天没联系服务器就推送提醒（定时任务调用）。"""
+    """每天检查一次：开着自动同步的设备超过 3 天没同步就推送提醒（定时任务调用）。"""
 
     def __init__(
         self,

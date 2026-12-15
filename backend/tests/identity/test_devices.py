@@ -1,4 +1,7 @@
-"""设备令牌：签发、只能访问同步接口、撤销、所有设备下线后失效、最后使用时间（需要数据库）。"""
+"""设备令牌：签发、权限范围、撤销、所有设备下线和 30 天没用后失效、最后使用时间、同步停了的提醒。
+
+接口测试需要数据库。
+"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -43,11 +46,14 @@ def test_device_token_rules() -> None:
     device = DeviceToken.issue("  Carey 的\tiPhone ", "cdt_x", DeviceScope.PHOTO_SYNC, 3, T0)
     assert device.name == "Carey 的 iPhone"
     assert device.token_hash == hash_token("cdt_x") != "cdt_x"
-    assert device.allows(DeviceScope.PHOTO_SYNC, 3)
-    assert not device.allows(DeviceScope.PHOTO_SYNC, 4)  # 所有设备下线过
+    assert device.allows(DeviceScope.PHOTO_SYNC, 3, T0)
+    assert not device.allows(DeviceScope.APP, 3, T0)  # 只能同步照片
+    assert not device.allows(DeviceScope.PHOTO_SYNC, 4, T0)  # 所有设备下线过
     assert device.touch(T0)
     assert not device.touch(T0 + timedelta(minutes=59))
     assert device.touch(T0 + timedelta(hours=1))
+    assert device.allows(DeviceScope.PHOTO_SYNC, 3, T0 + timedelta(days=30, minutes=59))
+    assert not device.allows(DeviceScope.PHOTO_SYNC, 3, T0 + timedelta(days=30, hours=1))
     device.revoke(T0)
     device.revoke(T0 + timedelta(days=1))
     assert device.revoked_at == T0
@@ -66,12 +72,33 @@ def test_idle_alert_rules() -> None:
     assert device.needs_idle_alert(T0 + timedelta(days=6), 0)  # 还停着：3 天后再提醒
     assert device.idle_days(T0 + timedelta(days=6, hours=5)) == 6
 
-    device.touch(T0 + timedelta(days=7))  # 恢复了
+    device.touch(T0 + timedelta(days=7))  # 只是用了别的接口：还算停着
+    assert device.needs_idle_alert(T0 + timedelta(days=9), 0)
+    device.touch(T0 + timedelta(days=7, hours=1), photo_sync=True)  # 恢复了
     assert not device.needs_idle_alert(T0 + timedelta(days=9), 0)
-    assert device.needs_idle_alert(T0 + timedelta(days=10), 0)  # 又停了 3 天：马上提醒
-    assert not device.needs_idle_alert(T0 + timedelta(days=10), 1)  # 所有设备下线过
+    assert device.needs_idle_alert(T0 + timedelta(days=10, hours=1), 0)  # 又停了 3 天：马上提醒
+    assert not device.needs_idle_alert(T0 + timedelta(days=10, hours=1), 1)  # 所有设备下线过
     device.revoke(T0 + timedelta(days=10))
     assert not device.needs_idle_alert(T0 + timedelta(days=20), 0)
+
+
+def test_app_scope_and_photo_sync_switch() -> None:
+    app = DeviceToken.issue("iPhone", "cdt_x", DeviceScope.APP, 0, T0)
+    assert app.allows(DeviceScope.APP, 0, T0)
+    assert app.allows(DeviceScope.PHOTO_SYNC, 0, T0)  # App 令牌也能同步照片
+    assert not app.photo_sync_enabled
+    assert not app.needs_idle_alert(T0 + timedelta(days=10), 0)  # 没开自动同步：不提醒
+
+    app.set_photo_sync(True, T0 + timedelta(days=10))  # 从打开的时候算
+    assert app.photo_sync_seen_at == T0 + timedelta(days=10)
+    assert not app.needs_idle_alert(T0 + timedelta(days=12), 0)
+    app.touch(T0 + timedelta(days=12))  # App 还在用，但没同步
+    assert app.needs_idle_alert(T0 + timedelta(days=13), 0)
+    app.set_photo_sync(False, T0 + timedelta(days=13))
+    assert not app.needs_idle_alert(T0 + timedelta(days=13), 0)
+
+    sync_only = DeviceToken.issue("iPhone", "cdt_y", DeviceScope.PHOTO_SYNC, 0, T0)
+    assert sync_only.photo_sync_enabled  # 旧版同步 App：一签发就算开着
 
 
 # -- 接口 ------------------------------------------------------------------------------
@@ -250,3 +277,131 @@ async def test_idle_devices_get_push_alerts(
                 )
             ).scalar()
         assert events == 2
+
+
+async def issue_app(client: httpx.AsyncClient, name: str = "Carey 的 iPhone") -> dict[str, str]:
+    response = await client.post(
+        DEVICES,
+        json={"password": GOOD_PASSWORD, "name": name, "scope": "app"},
+        headers=CSRF_HEADERS,
+    )
+    assert response.status_code == 201, response.text
+    data: dict[str, str] = response.json()["data"]
+    return data
+
+
+async def test_app_token_reaches_every_api(
+    settings: Settings, database: Database, fake_clock: FakeClock
+) -> None:
+    builders = [identity_builder(fake_clock), records_test_builder()]
+    async with app_client(settings, builders) as (app, client):
+        await set_password(app)
+        bad_scope = await client.post(
+            DEVICES,
+            json={"password": GOOD_PASSWORD, "name": "x", "scope": "admin"},
+            headers=CSRF_HEADERS,
+        )
+        assert bad_scope.json()["code"] == "INVALID_ARGUMENT"
+
+        phone = await issue_app(client)
+        assert phone["scope"] == "app"
+        assert phone["photoSyncEnabled"] is False
+        other = await issue(client, name="旧 iPhone")
+        token = phone["token"]
+
+        assert (await client.get("/api/v1/records", headers=bearer(token))).status_code == 200
+        lookup = await client.post(LOOKUP, json={"keys": []}, headers=bearer(token))
+        assert lookup.status_code == 200
+        me = (await client.get("/api/v1/auth/me", headers=bearer(token))).json()["data"]
+        assert me["authenticated"] is True
+        assert me["expiresAt"] is None
+        assert me["timezone"]
+        # 错的令牌不会退回去认 Cookie
+        await web_login(client)
+        assert (await client.get("/api/v1/records", headers=bearer("cdt_nope"))).status_code == 401
+        assert (await client.get("/api/v1/records")).status_code == 200
+
+        items = (await client.get(DEVICES, headers=bearer(token))).json()["data"]["items"]
+        current = {d["name"]: d["current"] for d in items}
+        assert current == {"Carey 的 iPhone": True, "旧 iPhone": False}
+        assert all(
+            d["current"] is False for d in (await client.get(DEVICES)).json()["data"]["items"]
+        )
+
+        patched = await client.patch(
+            f"{DEVICES}/current", json={"photoSyncEnabled": True}, headers=bearer(token)
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["data"]["photoSyncEnabled"] is True
+        assert patched.json()["data"]["photoSyncSeenAt"] == "2026-12-07T02:00:00Z"
+        by_cookie = await client.patch(
+            f"{DEVICES}/current", json={"photoSyncEnabled": True}, headers=CSRF_HEADERS
+        )
+        assert by_cookie.json()["code"] == "DEVICE_NOT_FOUND"
+        assert other.json()["data"]["photoSyncEnabled"] is True
+
+        out = await client.post("/api/v1/auth/logout", json={}, headers=bearer(token))
+        assert out.status_code == 200, out.text
+        assert (await client.get("/api/v1/records", headers=bearer(token))).status_code == 401
+        names = [d["name"] for d in (await client.get(DEVICES)).json()["data"]["items"]]
+        assert names == ["旧 iPhone"]
+        assert (await client.get("/api/v1/records")).status_code == 200  # 网页会话不受影响
+
+
+async def test_token_expires_after_30_days_unused(
+    settings: Settings, database: Database, fake_clock: FakeClock
+) -> None:
+    builders = [identity_builder(fake_clock), records_test_builder()]
+    async with app_client(settings, builders) as (app, client):
+        await set_password(app)
+        token = (await issue_app(client))["token"]
+        fake_clock.advance(timedelta(days=29))
+        assert (await client.get("/api/v1/records", headers=bearer(token))).status_code == 200
+        fake_clock.advance(timedelta(days=29, hours=23))
+        assert (await client.get("/api/v1/records", headers=bearer(token))).status_code == 200
+        fake_clock.advance(timedelta(days=30))
+        expired = await client.get("/api/v1/records", headers=bearer(token))
+        assert expired.status_code == 401
+        await web_login(client)
+        assert (await client.get(DEVICES)).json()["data"]["items"] == []
+
+
+async def test_idle_alerts_follow_the_photo_sync_switch(
+    settings: Settings, database: Database, fake_clock: FakeClock
+) -> None:
+    alerts = FakeAlerts()
+    builders = [identity_with_alerts(fake_clock, alerts), records_test_builder()]
+    async with app_client(settings, builders) as (app, client):
+        await set_password(app)
+        handler = app.state.runtime.job_handlers().get(ALERT_IDLE_DEVICES_JOB)
+        assert handler is not None
+
+        async def run_check() -> None:
+            await handler.run(JobContext(0, ALERT_IDLE_DEVICES_JOB, {}, 1, 3))
+
+        token = (await issue_app(client))["token"]
+        for _ in range(4):  # 每天打开 App，但没开自动同步
+            fake_clock.advance(timedelta(days=1))
+            await client.get("/api/v1/records", headers=bearer(token))
+        await run_check()
+        assert alerts.sent == []
+
+        await client.patch(
+            f"{DEVICES}/current", json={"photoSyncEnabled": True}, headers=bearer(token)
+        )
+        for _ in range(3):  # 开着同步，App 也在用，但一直没同步
+            fake_clock.advance(timedelta(days=1))
+            await client.get("/api/v1/records", headers=bearer(token))
+        await run_check()
+        assert len(alerts.sent) == 1
+
+        await client.post(LOOKUP, json={"keys": []}, headers=bearer(token))
+        fake_clock.advance(timedelta(days=2))
+        await run_check()
+        assert len(alerts.sent) == 1  # 同步恢复了
+        await client.patch(
+            f"{DEVICES}/current", json={"photoSyncEnabled": False}, headers=bearer(token)
+        )
+        fake_clock.advance(timedelta(days=5))
+        await run_check()
+        assert len(alerts.sent) == 1  # 关掉了自动同步

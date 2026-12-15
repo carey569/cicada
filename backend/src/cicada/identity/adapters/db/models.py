@@ -15,6 +15,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Text,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import INET
@@ -47,7 +48,7 @@ class DeviceTokenRow(Base):
     __tablename__ = "device_tokens"
     __table_args__ = (
         CheckConstraint("char_length(name) BETWEEN 1 AND 64", name="name"),
-        CheckConstraint("scope IN ('photo_sync')", name="scope"),
+        CheckConstraint("scope IN ('photo_sync', 'app')", name="scope"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -61,3 +62,7 @@ class DeviceTokenRow(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     idle_alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    photo_sync_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=false()
+    )
+    photo_sync_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

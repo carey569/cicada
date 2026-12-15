@@ -81,7 +81,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** 退出登录（清除 Cookie；allDevices 为 true 时所有设备都退出） */
+    /** 退出登录（清除 Cookie 或撤销设备令牌；allDevices 为 true 时所有设备都退出） */
     post: operations['logout_route_api_v1_auth_logout_post'];
     delete?: never;
     options?: never;
@@ -122,6 +122,23 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/devices/current': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** App 报告自己的「自动同步」开关（只接受设备令牌） */
+    patch: operations['patch_current_route_api_v1_devices_current_patch'];
     trace?: never;
   };
   '/api/v1/devices/{device_id}': {
@@ -949,6 +966,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[DeviceOut] */
+    ApiResponse_DeviceOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['DeviceOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[DissolveAlbumOut] */
     ApiResponse_DissolveAlbumOut_: {
       /**
@@ -1755,12 +1794,8 @@ export interface components {
       id: string;
       /** Name */
       name: string;
-      /**
-       * Scope
-       * @description 权限范围：photo_sync 只能同步照片
-       * @constant
-       */
-      scope: 'photo_sync';
+      /** @description 权限范围：photo_sync 只能同步照片；app 能调用全部接口 */
+      scope: components['schemas']['DeviceScopeLiteral'];
       /**
        * Createdat
        * Format: date-time
@@ -1768,7 +1803,36 @@ export interface components {
       createdAt: string;
       /** Lastusedat */
       lastUsedAt: string | null;
+      /**
+       * Photosyncenabled
+       * @description App 里的「自动同步」是否开着
+       */
+      photoSyncEnabled: boolean;
+      /**
+       * Photosyncseenat
+       * @description 最近一次同步照片的时间
+       */
+      photoSyncSeenAt: string | null;
+      /**
+       * Current
+       * @description 是不是发出这个请求的设备
+       * @default false
+       */
+      current: boolean;
     };
+    /**
+     * DevicePatchIn
+     * @description App 报告自己的「自动同步」开关。
+     */
+    DevicePatchIn: {
+      /**
+       * Photosyncenabled
+       * @description 「自动同步」是否开着
+       */
+      photoSyncEnabled: boolean;
+    };
+    /** @enum {string} */
+    DeviceScopeLiteral: 'photo_sync' | 'app';
     /**
      * DissolveAlbumOut
      * @description 解散的结果。
@@ -1840,7 +1904,7 @@ export interface components {
     };
     /**
      * IssueDeviceIn
-     * @description 用登录密码换设备令牌（iPhone 相册同步 App 登录）。
+     * @description 用登录密码换设备令牌（iPhone App 登录）。
      */
     IssueDeviceIn: {
       /**
@@ -1853,6 +1917,11 @@ export interface components {
        * @description 设备名，如「Carey 的 iPhone」
        */
       name: string;
+      /**
+       * @description 权限范围：photo_sync 只能同步照片；app 能调用全部接口
+       * @default photo_sync
+       */
+      scope: components['schemas']['DeviceScopeLiteral'];
     };
     /**
      * IssuedDeviceOut
@@ -1863,12 +1932,8 @@ export interface components {
       id: string;
       /** Name */
       name: string;
-      /**
-       * Scope
-       * @description 权限范围：photo_sync 只能同步照片
-       * @constant
-       */
-      scope: 'photo_sync';
+      /** @description 权限范围：photo_sync 只能同步照片；app 能调用全部接口 */
+      scope: components['schemas']['DeviceScopeLiteral'];
       /**
        * Createdat
        * Format: date-time
@@ -1876,6 +1941,22 @@ export interface components {
       createdAt: string;
       /** Lastusedat */
       lastUsedAt: string | null;
+      /**
+       * Photosyncenabled
+       * @description App 里的「自动同步」是否开着
+       */
+      photoSyncEnabled: boolean;
+      /**
+       * Photosyncseenat
+       * @description 最近一次同步照片的时间
+       */
+      photoSyncSeenAt: string | null;
+      /**
+       * Current
+       * @description 是不是发出这个请求的设备
+       * @default false
+       */
+      current: boolean;
       /**
        * Token
        * @description 设备令牌，请求时放在 Authorization: Bearer 头里
@@ -2024,10 +2105,9 @@ export interface components {
       authenticated: boolean;
       /**
        * Expiresat
-       * Format: date-time
-       * @description 会话过期时间（RFC 3339）
+       * @description 会话过期时间（RFC 3339）；用设备令牌登录时为 null（30 天没用才失效）
        */
-      expiresAt: string;
+      expiresAt: string | null;
       /**
        * Timezone
        * @description 用户时区（IANA 名称），如 Asia/Shanghai
@@ -3484,6 +3564,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApiResponse_IssuedDeviceOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  patch_current_route_api_v1_devices_current_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DevicePatchIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_DeviceOut_'];
         };
       };
       /** @description Validation Error */
