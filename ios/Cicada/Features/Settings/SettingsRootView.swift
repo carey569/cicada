@@ -98,8 +98,7 @@ struct SettingsRootView: View {
 
     private var dataSection: some View {
         Section {
-            // MARK: - 本机待上传 N 条（待接：「记」的离线队列提供数量，在这里加一行
-            // `LabeledContent("本机待上传", value: "\(count) 条")`）
+            LabeledContent("本机待上传", value: "\(CaptureFeature.shared.pendingCount) 条")
             Button("导出全部数据") { showingExport = true }
         } header: {
             Text("数据")

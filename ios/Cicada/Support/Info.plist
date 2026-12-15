@@ -28,6 +28,8 @@
 	<string>在「记」里拍照，照片会存成一条记录上传到你自己的 Cicada 服务器。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>在「记」里录音，录音会存成一条记录上传到你自己的 Cicada 服务器并转成文字。锁屏后也会继续录。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>在记录详情里下载的原图，可以存到你的相册。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Cicada 会在 Wi-Fi 下把相册里的图片原图上传到你自己的 Cicada 服务器，不会修改或删除相册里的照片。</string>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
