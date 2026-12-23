@@ -7,7 +7,7 @@ import Observation
 /// 记录详情页的状态和操作（和网页版 `RecordDetailPage`、`RecordDetailBody` 一致）。
 @MainActor
 @Observable
-final class RecordDetailModel: LibraryEventObserver {
+final class RecordDetailModel: LibraryEventObserver, ReminderEventObserver {
     /// 加载状态。
     enum Phase: Equatable {
         /// 第一次加载中。
@@ -65,6 +65,7 @@ final class RecordDetailModel: LibraryEventObserver {
         if !didObserve {
             didObserve = true
             LibraryEvents.shared.observe(self)
+            ReminderEvents.shared.observe(self)
         }
         guard detail == nil else {
             await refresh()
@@ -167,6 +168,7 @@ final class RecordDetailModel: LibraryEventObserver {
             do {
                 apply(try await records.acceptSuggestion(recordId: recordId, suggestionId: suggestion.id))
                 toast = "提醒已创建"
+                ReminderEvents.shared.post(.changed(sourceRecordId: recordId))
             } catch {
                 present(error)
             }
@@ -181,6 +183,9 @@ final class RecordDetailModel: LibraryEventObserver {
         do {
             let result = try await records.delete(recordId: recordId)
             LibraryEvents.shared.post(.recordDeleted(id: recordId))
+            if result.remindersCancelled > 0 {
+                ReminderEvents.shared.post(.changed(sourceRecordId: recordId))
+            }
             return result
         } catch {
             present(error)
@@ -213,6 +218,18 @@ final class RecordDetailModel: LibraryEventObserver {
             // 相册改名、移出、解散后，头部的「相册：xxx」跟着变。
             guard record?.album != nil else { return }
             Task { await refresh() }
+        }
+    }
+
+    // MARK: - ReminderEventObserver
+
+    func handle(_ event: ReminderEvent) {
+        switch event {
+        case .changed(let sourceRecordId):
+            guard let record else { return }
+            if sourceRecordId == recordId || (sourceRecordId == nil && !record.reminders.isEmpty) {
+                Task { await refresh() }
+            }
         }
     }
 

@@ -12,11 +12,15 @@ struct SettingsRootView: View {
     @State private var confirmingSignOut = false
     @State private var isSigningOut = false
     @State private var showingExport = false
+    @State private var toast: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 accountSection
+                ReminderNotificationSection(notifications: RemindersFeature.shared.notifications) { message in
+                    toast = message
+                }
                 syncSection
                 DevicesSection(model: devices)
                 UsageSection(model: usage)
@@ -29,6 +33,7 @@ struct SettingsRootView: View {
             .task { await refresh() }
             .refreshable { await refresh() }
             .errorAlert($devices.message)
+            .libraryToast($toast)
             .sheet(isPresented: $showingExport, onDismiss: { export.reset() }) {
                 ExportSheet(model: export)
             }

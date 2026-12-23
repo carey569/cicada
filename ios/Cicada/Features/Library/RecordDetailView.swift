@@ -248,19 +248,22 @@ struct RecordDetailView: View {
         if !record.reminders.isEmpty {
             Section("由此创建的提醒") {
                 ForEach(record.reminders) { reminder in
-                    HStack(spacing: 10) {
-                        Image(systemName: "bell")
-                            .foregroundStyle(.secondary)
-                        Text(reminder.title)
-                            .strikethrough(reminder.isCancelled)
-                        Spacer(minLength: 8)
-                        Text(DisplayDate.shortDateTime(reminder.displayTime, in: timeZone))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    NavigationLink {
+                        ReminderDetailView(reminderId: reminder.id)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "bell")
+                                .foregroundStyle(.secondary)
+                            Text(reminder.title)
+                                .strikethrough(reminder.isCancelled)
+                            Spacer(minLength: 8)
+                            Text(DisplayDate.shortDateTime(reminder.displayTime, in: timeZone))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .opacity(reminder.isCancelled ? 0.6 : 1)
                     }
-                    .opacity(reminder.isCancelled ? 0.6 : 1)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint(reminder.isCancelled ? "已取消" : "")
+                    .accessibilityHint(reminder.isCancelled ? "已取消，点按查看详情" : "点按查看提醒详情")
                 }
             }
         }

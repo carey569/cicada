@@ -128,10 +128,18 @@ final class CaptureTimelineModel {
             if !page.hasMore { break }
         }
         guard current == generation, let last else { return }
+        let processingBefore = Set(records.filter(\.isProcessing).map(\.id))
         var seen = Set<String>()
-        records = items.filter { seen.insert($0.id).inserted }
+        let updated = items.filter { seen.insert($0.id).inserted }
+        records = updated
         hasMore = last.hasMore
         loadedPages = last.page
+        let createdReminders = updated.contains {
+            processingBefore.contains($0.id) && !$0.isProcessing && !$0.reminders.isEmpty
+        }
+        if createdReminders {
+            ReminderEvents.shared.post(.changed())
+        }
     }
 
     /// 刚传完的记录先放进时间线（不等刷新），已有的换成新的。
@@ -179,6 +187,7 @@ final class CaptureTimelineModel {
         do {
             upsert(try await gateway.acceptSuggestion(recordId: record.id, suggestionId: suggestion.id))
             toast.show("提醒已创建")
+            ReminderEvents.shared.post(.changed(sourceRecordId: record.id))
         } catch {
             present(error)
         }
@@ -192,6 +201,7 @@ final class CaptureTimelineModel {
             try await reminders.undo(reminderId: reminder.id)
             undone.insert(reminder.id)
             toast.show("已撤销提醒")
+            ReminderEvents.shared.post(.changed())
         } catch {
             present(error)
         }

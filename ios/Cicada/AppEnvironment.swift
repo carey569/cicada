@@ -47,6 +47,7 @@ final class AppEnvironment {
     /// 各功能的生命周期钩子。在 ``shared`` 创建好之后才创建，功能的 `shared` 里可以用 `AppEnvironment.shared`。
     private(set) lazy var features: [any AppFeature] = [
         CaptureFeature.shared,
+        RemindersFeature.shared,
         LibraryFeature.shared,
         SettingsFeature.shared,
     ]

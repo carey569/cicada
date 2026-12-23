@@ -28,7 +28,7 @@ final class BackgroundSync {
         let scheduler = BGTaskScheduler.shared
         let engine = engine
         let registeredRefresh = scheduler.register(forTaskWithIdentifier: refreshID, using: nil) { task in
-            Self.run(TaskHandle(task), engine: engine, mode: .untilIdle, progress: false)
+            Self.runRefresh(TaskHandle(task), engine: engine)
             Task { @MainActor in await self.scheduleRefresh() }
         }
         let registeredProcessing = scheduler.register(forTaskWithIdentifier: processingID, using: nil) { task in
@@ -71,7 +71,10 @@ final class BackgroundSync {
     }
 
     private func scheduleRefresh() async {
-        guard (try? await engine.settings().enabled) == true else { return }
+        let photoSyncOn = (try? await engine.settings().enabled) == true
+        let reminderNotificationsOn =
+            AppEnvironment.shared.session.isSignedIn && RemindersFeature.shared.notifications.isEnabled
+        guard photoSyncOn || reminderNotificationsOn else { return }
         let request = BGAppRefreshTaskRequest(identifier: refreshID)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
         await submit(request)
@@ -98,6 +101,20 @@ final class BackgroundSync {
             logger.error("提交后台任务 \(request.identifier, privacy: .public) 失败：\(error, privacy: .public)")
             return false
         }
+    }
+
+    /// 后台刷新：同步提醒本地通知，并在开启相册自动同步时增量扫描上传。
+    private nonisolated static func runRefresh(_ handle: TaskHandle, engine: SyncEngine) {
+        let work = Task {
+            await RemindersFeature.shared.notifications.sync(askingPermission: false)
+            if (try? await engine.settings().enabled) == true {
+                let result = await engine.run(mode: .untilIdle)
+                handle.complete(success: result != .cancelled)
+            } else {
+                handle.complete(success: true)
+            }
+        }
+        handle.task.expirationHandler = { work.cancel() }
     }
 
     /// 在后台任务里跑一次同步；系统叫停时取消。

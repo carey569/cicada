@@ -1,6 +1,6 @@
 # Cicada（iOS）
 
-Cicada 的 iPhone 原生 App：记、库、我，以及在 Wi-Fi 下把相册里的图片自动上传原图。设计见 [iPhone 原生 App](../docs/design/2026-12-15-ios-native-app-design.md) 和 [iPhone 相册自动同步](../docs/design/2026-12-14-ios-photo-sync-design.md)。
+Cicada 的 iPhone 原生 App：记、提醒、库、我，以及在 Wi-Fi 下把相册里的图片自动上传原图。设计见 [iPhone 原生 App](../docs/design/2026-12-15-ios-native-app-design.md) 和 [iPhone 相册自动同步](../docs/design/2026-12-14-ios-photo-sync-design.md)。
 
 只装在自己的手机上，用免费 Apple ID 签名，不上架。
 
@@ -10,8 +10,8 @@ Cicada 的 iPhone 原生 App：记、库、我，以及在 Wi-Fi 下把相册里
 |---|---|
 | `project.yml` | XcodeGen 工程定义；生成的 `Cicada.xcodeproj` 不提交 |
 | `Config/` | 构建配置；`Local.xcconfig`（不提交）放本机的开发者团队和 bundle id 前缀 |
-| `CicadaKit/` | Swift Package，依赖只能向内：`CicadaDomain`（领域模型和规则：记录、设备、用量、中文日期写法、同步项状态机）→ `CicadaApplication`（用例和端口：会话、记录、设备、用量、`SyncEngine`；`APIError`）→ `CicadaAdapters`（HTTP 客户端、接口 DTO、错误码提示、SQLite 队列、上传请求）。每层按功能分子目录：`Core/`、`Session/`、`Records/`、`Settings/`、`Sync/` |
-| `Cicada/` | App：组合根 `AppEnvironment.swift`；`App/`（根视图、标签页、登录状态 `SessionStore`、功能的生命周期钩子 `AppFeature`）；`Adapters/`（PhotoKit、后台上传、网络、钥匙串、后台任务、图片加载 `ImageLoader`）；`Shared/`（共用的视图）；`Features/`（登录、记、库、我、相册同步） |
+| `CicadaKit/` | Swift Package，依赖只能向内：`CicadaDomain`（领域模型和规则：记录、提醒、农历与重复规则、设备、用量、中文日期写法、同步项状态机）→ `CicadaApplication`（用例和端口：会话、记录、提醒、设备、用量、`SyncEngine`；`APIError`）→ `CicadaAdapters`（HTTP 客户端、接口 DTO、错误码提示、SQLite 队列、上传请求）。每层按功能分子目录：`Core/`、`Session/`、`Records/`、`Reminders/`、`Settings/`、`Sync/` |
+| `Cicada/` | App：组合根 `AppEnvironment.swift`；`App/`（根视图、标签页、登录状态 `SessionStore`、功能的生命周期钩子 `AppFeature`）；`Adapters/`（PhotoKit、后台上传、网络、钥匙串、后台任务、图片加载 `ImageLoader`）；`Shared/`（共用的视图）；`Features/`（登录、记、提醒、库、我、相册同步） |
 
 ### 加一个功能
 

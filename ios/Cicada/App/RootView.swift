@@ -26,10 +26,12 @@ struct RootView: View {
     }
 }
 
-/// 标签栏上的标签。顺序和网页版一致：记、问、提醒、库、我（问和提醒后面几批再加）。
+/// 标签栏上的标签。顺序和网页版一致：记、问、提醒、库、我（问在第三批加）。
 enum AppTab: Hashable {
     /// 记。
     case capture
+    /// 提醒。
+    case reminders
     /// 库。
     case library
     /// 我。
@@ -39,17 +41,31 @@ enum AppTab: Hashable {
 /// 登录后的标签页。每个标签的根视图自己带 `NavigationStack`。
 struct MainTabView: View {
     @State private var selection: AppTab = .capture
+    private let reminders = RemindersFeature.shared
 
     var body: some View {
         TabView(selection: $selection) {
             Tab("记", systemImage: "square.and.pencil", value: AppTab.capture) {
                 CaptureRootView()
             }
+            Tab("提醒", systemImage: "bell", value: AppTab.reminders) {
+                RemindersRootView()
+            }
             Tab("库", systemImage: "books.vertical", value: AppTab.library) {
                 LibraryRootView()
             }
             Tab("我", systemImage: "person.crop.circle", value: AppTab.settings) {
                 SettingsRootView()
+            }
+        }
+        .onAppear {
+            if reminders.pendingDeepLinkReminderId != nil {
+                selection = .reminders
+            }
+        }
+        .onChange(of: reminders.pendingDeepLinkReminderId) { _, reminderId in
+            if reminderId != nil {
+                selection = .reminders
             }
         }
     }
