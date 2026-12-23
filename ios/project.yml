@@ -28,6 +28,7 @@ targets:
           - "Support/Info.plist"
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Cicada/Support/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         PRODUCT_NAME: Cicada
