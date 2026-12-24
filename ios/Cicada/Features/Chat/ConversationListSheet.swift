@@ -50,7 +50,11 @@ final class ConversationListModel {
             currentPage = 1
             phase = .loaded
         } catch {
-            guard current == generation, ErrorMessages.shouldPresent(error) else { return }
+            guard current == generation else { return }
+            guard ErrorMessages.shouldPresent(error) else {
+                if items.isEmpty { phase = .idle }
+                return
+            }
             let text = ErrorMessages.message(for: error)
             if items.isEmpty {
                 phase = .failed(text)

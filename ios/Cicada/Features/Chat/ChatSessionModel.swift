@@ -131,7 +131,9 @@ final class ChatSessionModel {
             }
             phase = .loaded
         } catch {
-            guard currentGen == detailGeneration, conversationId == id, ErrorMessages.shouldPresent(error) else {
+            guard currentGen == detailGeneration, conversationId == id else { return }
+            guard ErrorMessages.shouldPresent(error) else {
+                if detail == nil { phase = .idle }
                 return
             }
             let code = (error as? APIError)?.code

@@ -73,7 +73,11 @@ final class RemindersListModel: ReminderEventObserver {
             sections = loaded
             phase = .loaded
         } catch {
-            guard current == generation, ErrorMessages.shouldPresent(error) else { return }
+            guard current == generation else { return }
+            guard ErrorMessages.shouldPresent(error) else {
+                if sections == nil { phase = .idle }
+                return
+            }
             let text = ErrorMessages.message(for: error)
             if sections == nil {
                 phase = .failed(text)

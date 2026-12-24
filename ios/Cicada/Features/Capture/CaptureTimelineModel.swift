@@ -60,11 +60,15 @@ final class CaptureTimelineModel {
 
     // MARK: - 加载
 
-    /// 第一次显示时加载。
+    /// 第一次显示时加载；已经加载过时安静刷新（回到标签页能看到在别处改过的记录）。
     func loadIfNeeded() async {
         switch phase {
-        case .idle, .failed: await reload()
-        case .loading, .loaded: break
+        case .idle, .failed:
+            await reload()
+        case .loaded:
+            await refreshLoadedPages()
+        case .loading:
+            break
         }
     }
 
@@ -81,7 +85,12 @@ final class CaptureTimelineModel {
             loadedPages = 1
             phase = .loaded
         } catch {
-            guard current == generation, ErrorMessages.shouldPresent(error) else { return }
+            guard current == generation else { return }
+            guard ErrorMessages.shouldPresent(error) else {
+                // 页面切走（.task 被取消）或令牌失效：恢复为 idle，下次回到页面重新加载，避免永久卡在 loading。
+                if records.isEmpty { phase = .idle }
+                return
+            }
             let text = ErrorMessages.message(for: error)
             if records.isEmpty {
                 phase = .failed(text)
