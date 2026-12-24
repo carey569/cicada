@@ -37,6 +37,12 @@ struct RecordDetailView: View {
                 if model.detail != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            Button {
+                                ChatFeature.shared.askAboutRecord(id: recordId)
+                            } label: {
+                                Label("就这条记录提问", systemImage: "bubble.left.and.bubble.right")
+                            }
+                            Divider()
                             Button(role: .destructive) {
                                 confirmingDelete = true
                             } label: {
@@ -143,6 +149,13 @@ struct RecordDetailView: View {
             }
             remindersSection(record)
             suggestionsSection(record)
+            Section {
+                Button {
+                    ChatFeature.shared.askAboutRecord(id: record.id)
+                } label: {
+                    Label("就这条记录提问", systemImage: "bubble.left.and.bubble.right")
+                }
+            }
         }
         .listStyle(.insetGrouped)
     }

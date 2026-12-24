@@ -81,4 +81,10 @@ public enum APIErrorCode {
     public static let networkError = "NETWORK_ERROR"
     /// 客户端：请求超时。
     public static let timeout = "TIMEOUT"
+    /// 客户端：SSE 流意外中断或格式不对。
+    public static let streamInterrupted = "STREAM_INTERRUPTED"
+    /// 对话不存在或已删除。
+    public static let conversationNotFound = "CONVERSATION_NOT_FOUND"
+    /// 模型服务暂不可用。
+    public static let modelUnavailable = "MODEL_UNAVAILABLE"
 }

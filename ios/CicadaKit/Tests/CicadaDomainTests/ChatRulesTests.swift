@@ -1,0 +1,171 @@
+import CicadaDomain
+import Foundation
+import Testing
+
+@Suite("对话文本解析：引用与个人信息高亮")
+struct ChatTextParsingTests {
+    @Test("识别半角、全角和多引用，未知 ID 保持原样")
+    func splitCitations() {
+        let known: Set<String> = ["12", "34"]
+        let parts = ChatTextParsing.splitCitations("见 [#12, #99] 和【#34】以及 [#88]", knownIds: known)
+        #expect(
+            parts == [
+                .text("见 "),
+                .citation(recordId: "12"),
+                .text(" [#99] 和"),
+                .citation(recordId: "34"),
+                .text("以及 [#88]"),
+            ]
+        )
+    }
+
+    @Test("Markdown 改写引用链接：跳过行内代码和已有链接")
+    func markdownCitationLinks() {
+        let known: Set<String> = ["12"]
+        let input = "参考 [#12]，但 `[#12]` 和 [说明 [#12]](https://example.com) 不改"
+        let output = ChatTextParsing.inlineMarkdownWithCitationLinks(input, knownIds: known)
+        #expect(output == "参考 [#12](cicada-record://12)，但 `[#12]` 和 [说明 [#12]](https://example.com) 不改")
+        #expect(ChatTextParsing.recordId(from: URL(string: "cicada-record://12")!) == "12")
+    }
+
+    @Test("个人信息高亮：全部出现都标出，重叠时取先出现且更长的")
+    func highlightSensitive() {
+        let segments = ChatTextParsing.highlightSensitive(
+            content: "张三的手机号 13800138000 和张三",
+            items: [
+                SensitiveItem(text: "张三", kind: "姓名"),
+                SensitiveItem(text: "张三的手机号", kind: "姓名+手机"),
+                SensitiveItem(text: "13800138000", kind: "手机号"),
+            ]
+        )
+        #expect(
+            segments == [
+                SensitiveHighlightSegment(start: 0, text: "张三的手机号", kind: "姓名+手机"),
+                SensitiveHighlightSegment(start: 6, text: " ", kind: nil),
+                SensitiveHighlightSegment(start: 7, text: "13800138000", kind: "手机号"),
+                SensitiveHighlightSegment(start: 18, text: " 和", kind: nil),
+                SensitiveHighlightSegment(start: 20, text: "张三", kind: "姓名"),
+            ]
+        )
+    }
+
+    @Test("Markdown 块级拆分：标题、代码块、列表、引用与段落")
+    func markdownBlocks() {
+        let md = """
+            ## 总结
+
+            - 第一条
+            1. 编号项
+            > 引用一段
+
+            ```swift
+            let x = 1
+            ```
+
+            普通段落
+            """
+        let blocks = ChatTextParsing.parseMarkdownBlocks(md)
+        #expect(
+            blocks == [
+                .heading(level: 2, text: "总结"),
+                .bullet(text: "第一条"),
+                .numbered(prefix: "1.", text: "编号项"),
+                .quote(text: "引用一段"),
+                .codeBlock(language: "swift", code: "let x = 1"),
+                .paragraph(text: "普通段落"),
+            ]
+        )
+    }
+}
+
+@Suite("对话轮次状态与合并")
+struct ChatTurnMergeTests {
+    @Test("流式事件归约：思考、文本、工具、确认、引用、提醒、结束；结束后忽略后续事件")
+    func reducer() {
+        var pending = PendingTurn(localId: "local-1", userText: "明天提醒我")
+        pending.apply(.turn(conversationId: "1", turnId: "10"))
+        pending.apply(.thinking)
+        #expect(pending.isThinking)
+
+        pending.apply(.toolStart(callId: "c1", name: "web_search", label: "正在联网搜索…"))
+        pending.apply(
+            .approval(
+                ApprovalPrompt(
+                    callId: "c1",
+                    name: "web_search",
+                    question: "要发送吗？",
+                    content: "张三 感冒",
+                    items: [SensitiveItem(text: "张三", kind: "姓名")],
+                    note: "",
+                    timeoutSeconds: 120
+                )
+            )
+        )
+        pending.apply(.approvalEnd(callId: "c1", outcome: .allowed))
+        pending.apply(.toolEnd(callId: "c1", name: "web_search", ok: true))
+        pending.apply(.text(delta: "好的"))
+        #expect(!pending.isThinking)
+        #expect(pending.text == "好的")
+        #expect(pending.tools.first?.ok == true)
+        #expect(pending.approvals.first?.outcome == .allowed)
+
+        let citation = CitationItem(
+            recordId: "5",
+            kind: .text,
+            title: "记录",
+            snippet: "片段",
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        pending.apply(.citation(citation))
+        pending.apply(.citation(citation))
+        #expect(pending.citations.count == 1)
+
+        pending.apply(.done(messageId: "99", usage: ChatUsage(inputTokens: 10, cacheHitTokens: 5, outputTokens: 20)))
+        #expect(pending.status == .done)
+
+        // 结束后忽略文本增量
+        pending.apply(.text(delta: "多余"))
+        #expect(pending.text == "好的")
+    }
+
+    @Test("合并服务端轮次与本地轮次：running 或取消无文字时保留本地，已完成时以服务端为准")
+    func mergeTurns() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var pending = PendingTurn(localId: "local-1", userText: "问")
+        pending.apply(.turn(conversationId: "1", turnId: "10"))
+        pending.apply(.text(delta: "已收到的文字"))
+        pending.finish(status: .stopped)
+
+        let cancelledEmpty = ChatTurn(
+            id: "10",
+            status: .cancelled,
+            userText: "问",
+            answer: "",
+            citations: [],
+            reminders: [],
+            error: nil,
+            startedAt: now,
+            pendingApprovals: []
+        )
+        let mergedStopped = DisplayTurn.merge(serverTurns: [cancelledEmpty], pending: pending, errorMessages: [:])
+        #expect(mergedStopped.count == 1)
+        #expect(mergedStopped[0].id == "local-1")
+        #expect(mergedStopped[0].text == "已收到的文字")
+
+        let completed = ChatTurn(
+            id: "10",
+            status: .completed,
+            userText: "问",
+            answer: "服务端最终答案",
+            citations: [],
+            reminders: [],
+            error: nil,
+            startedAt: now,
+            pendingApprovals: []
+        )
+        let mergedDone = DisplayTurn.merge(serverTurns: [completed], pending: pending, errorMessages: [:])
+        #expect(mergedDone.count == 1)
+        #expect(mergedDone[0].id == "10")
+        #expect(mergedDone[0].text == "服务端最终答案")
+    }
+}
