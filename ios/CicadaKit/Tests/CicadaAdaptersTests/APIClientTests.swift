@@ -215,7 +215,7 @@ struct ErrorMessagesTests {
         #expect(ErrorMessages.message(for: CancellationError()) == "已取消")
         #expect(ErrorMessages.message(for: SessionError.invalidServer) == "服务器地址不对，要以 https:// 开头")
         #expect(ErrorMessages.message(for: CocoaError(.fileNoSuchFile)) == "系统繁忙，请稍后重试")
-        #expect(ErrorMessages.table.count == 42)
+        #expect(ErrorMessages.table.count == 53)
         #expect(!ErrorMessages.shouldPresent(CancellationError()))
         #expect(!ErrorMessages.shouldPresent(APIError(code: "UNAUTHENTICATED", message: "", httpStatus: 401)))
         #expect(ErrorMessages.shouldPresent(APIError(code: "LOGIN_FAILED", message: "", httpStatus: 401)))

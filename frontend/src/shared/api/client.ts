@@ -14,7 +14,7 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_UPLOAD_TIMEOUT_MS = 600_000;
 const DEFAULT_DOWNLOAD_TIMEOUT_MS = 600_000;
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 type QueryValue = string | number | boolean | null | undefined | ReadonlyArray<string | number>;
 export type QueryParams = Readonly<Record<string, QueryValue>>;

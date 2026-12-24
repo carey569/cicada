@@ -1,4 +1,5 @@
 import { Button } from '../../../shared/ui/Button';
+import { FeedbackButtons } from '../../evolution';
 import { ReminderCard } from '../../reminders';
 import type { DisplayTurn } from '../model';
 import { ApprovalCard } from './ApprovalCard';
@@ -62,6 +63,9 @@ export function AssistantMessage({
           rrule={reminder.rrule}
         />
       ))}
+      {turn.status === 'done' && turn.turnId !== undefined && turn.text !== '' && (
+        <FeedbackButtons targetType="message" targetId={turn.turnId} />
+      )}
       {turn.status === 'stopped' && <p className="text-sm text-muted">已停止</p>}
       {turn.status === 'error' && (
         <div

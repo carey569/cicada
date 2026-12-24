@@ -16,7 +16,7 @@ from starlette.middleware import Middleware
 from cicada.platform.clock import Clock
 from cicada.platform.config import Settings
 from cicada.platform.db import Database
-from cicada.platform.events import EventLogWriter
+from cicada.platform.events import EventJobTrigger, EventLogWriter
 from cicada.platform.files import FileStorage
 from cicada.platform.jobs import JobHandler, JobQueueWriter
 from cicada.platform.maintenance import MaintenanceStep
@@ -52,6 +52,7 @@ class DomainModule:
     name: str
     routers: Sequence[APIRouter] = ()
     job_handlers: Sequence[JobHandler] = ()
+    event_triggers: Sequence[EventJobTrigger] = ()
     deadline_sources: Sequence[DeadlineSource] = ()
     cron_entries: Sequence[CronEntry] = ()
     error_codes: Mapping[type[Exception], tuple[int, str]] = field(default_factory=dict)

@@ -159,6 +159,17 @@ _INSERT_JOB_DEDUPE = text(
     "WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'running') DO NOTHING "
     "RETURNING id"
 )
+_INSERT_JOB_DEDUPE_DEFER = text(
+    "INSERT INTO jobs (type, payload, run_after, priority, max_attempts, dedupe_key) "
+    "VALUES (:type, CAST(:payload AS jsonb), COALESCE(:run_after, now()), :priority, "
+    "COALESCE(:max_attempts, 5), :dedupe_key) "
+    "ON CONFLICT (type, dedupe_key) "
+    "WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'running') "
+    "DO UPDATE SET run_after = GREATEST(jobs.run_after, EXCLUDED.run_after), "
+    "payload = EXCLUDED.payload "
+    "WHERE jobs.status = 'queued' "
+    "RETURNING id"
+)
 
 
 def _enqueue_params(
@@ -183,8 +194,15 @@ def _enqueue_params(
     }
 
 
-async def _enqueue(session: AsyncSession, params: dict[str, object]) -> int | None:
-    statement = _INSERT_JOB_DEDUPE if params["dedupe_key"] is not None else _INSERT_JOB
+async def _enqueue(
+    session: AsyncSession, params: dict[str, object], *, defer_on_conflict: bool = False
+) -> int | None:
+    if params["dedupe_key"] is None:
+        statement = _INSERT_JOB
+    elif defer_on_conflict:
+        statement = _INSERT_JOB_DEDUPE_DEFER
+    else:
+        statement = _INSERT_JOB_DEDUPE
     job_id = (await session.execute(statement, params)).scalar_one_or_none()
     return None if job_id is None else int(job_id)
 
@@ -204,13 +222,15 @@ class SqlJobQueue:
         dedupe_key: str | None = None,
         priority: int = 0,
         max_attempts: int | None = None,
+        defer_on_conflict: bool = False,
     ) -> int | None:
         """入队，返回任务 ID；去重键冲突（已有同类任务在排队或执行）时返回 None。
 
+        ``defer_on_conflict=True`` 时若已有排队中的同类去重任务，将其 ``run_after`` 顺延到较晚的时间。
         ``payload`` 只放 ID 和少量参数（键用 snake_case），不放正文。
         """
         params = _enqueue_params(type, payload, run_after, dedupe_key, priority, max_attempts)
-        return await _enqueue(self._session, params)
+        return await _enqueue(self._session, params, defer_on_conflict=defer_on_conflict)
 
 
 class JobQueueWriter:
@@ -228,11 +248,12 @@ class JobQueueWriter:
         dedupe_key: str | None = None,
         priority: int = 0,
         max_attempts: int | None = None,
+        defer_on_conflict: bool = False,
     ) -> int | None:
         """入队并立即提交；参数同 ``SqlJobQueue.enqueue``。"""
         params = _enqueue_params(type, payload, run_after, dedupe_key, priority, max_attempts)
         async with self._session_factory() as session, session.begin():
-            return await _enqueue(session, params)
+            return await _enqueue(session, params, defer_on_conflict=defer_on_conflict)
 
 
 # ---------------------------------------------------------------------------

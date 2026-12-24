@@ -12,6 +12,8 @@ public enum RecordKind: String, Sendable, CaseIterable {
     case image
     /// 文件（PDF、DOCX、TXT、Markdown 等）。
     case file
+    /// 定期反思生成的小结 / 回顾。
+    case insight
 
     /// 界面上的名字（和网页版一致）。
     public var label: String {
@@ -21,6 +23,7 @@ public enum RecordKind: String, Sendable, CaseIterable {
         case .audio: "语音"
         case .image: "图片"
         case .file: "文件"
+        case .insight: "回顾"
         }
     }
 }
@@ -58,6 +61,8 @@ public enum RecordOrigin: String, Sendable {
     case chat
     /// 相册同步上传的照片。
     case photoSync = "photo_sync"
+    /// 定期反思生成的 insight 记录。
+    case reflection
 }
 
 /// 记录的警告：记录已经可用，但某一步没有完全成功（如链接没抓到、录音无声）。

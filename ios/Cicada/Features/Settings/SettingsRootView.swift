@@ -18,6 +18,7 @@ struct SettingsRootView: View {
         NavigationStack {
             Form {
                 accountSection
+                EvolutionSettingsSection()
                 ReminderNotificationSection(notifications: RemindersFeature.shared.notifications) { message in
                     toast = message
                 }

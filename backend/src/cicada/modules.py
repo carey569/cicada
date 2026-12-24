@@ -17,7 +17,9 @@ from cicada.reminders.module import build as build_reminders
 """
 
 from cicada.assistant.module import build as build_assistant
+from cicada.evolution.module import build as build_evolution
 from cicada.identity.module import build as build_identity
+from cicada.memory.module import build as build_memory
 from cicada.notifications.module import build as build_notifications
 from cicada.platform.data_export import build as build_data_export
 from cicada.platform.llm.module import build as build_llm
@@ -32,6 +34,8 @@ MODULE_BUILDERS: list[ModuleBuilder] = [
     build_notifications,
     build_reminders,
     build_records,
+    build_memory,
+    build_evolution,
     build_assistant,
     build_data_export,  # 必须最后：导出接口汇总前面全部模块的 data_export.dump
 ]

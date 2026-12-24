@@ -61,6 +61,8 @@ struct RecordContentSection: View {
             if let file = record.file {
                 fileRow(file)
             }
+        case .insight:
+            EmptyView()
         }
     }
 

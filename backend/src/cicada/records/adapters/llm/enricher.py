@@ -5,6 +5,7 @@
 """
 
 import re
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -178,10 +179,15 @@ def to_enrichment(out: EnrichmentOut, zone: ZoneInfo) -> Enrichment:
 
 
 class ModelEnricher:
-    """调用 ``fast`` 角色。"""
+    """调用 ``fast`` 角色（可选追加 ``capture`` 范围的用户准则）。"""
 
-    def __init__(self, router: ModelRouter) -> None:
+    def __init__(
+        self,
+        router: ModelRouter,
+        guidelines: Callable[[], Awaitable[Sequence[str]]] | None = None,
+    ) -> None:
         self._router = router
+        self._guidelines = guidelines
 
     async def enrich(self, req: EnrichmentRequest, *, record_id: int) -> Enrichment:
         """加工。
@@ -194,8 +200,14 @@ class ModelEnricher:
             zone = ZoneInfo(req.timezone)
         except (ZoneInfoNotFoundError, ValueError):
             zone = ZoneInfo("Asia/Shanghai")
+        system_prompt = SYSTEM_PROMPT
+        if self._guidelines is not None:
+            rules = [g.strip() for g in await self._guidelines() if g.strip()]
+            if rules:
+                bullets = "\n".join(f"- {r}" for r in rules)
+                system_prompt = f"{SYSTEM_PROMPT}\n\n用户额外要求：\n{bullets}"
         request = ChatRequest(
-            messages=(SystemMessage(SYSTEM_PROMPT), UserMessage(build_user_message(req)))
+            messages=(SystemMessage(system_prompt), UserMessage(build_user_message(req)))
         )
         context = CallContext(
             purpose="records.enrich", subject_type="record", subject_id=str(record_id)

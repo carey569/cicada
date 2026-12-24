@@ -561,6 +561,367 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/memories': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 列出或搜索长期记忆 */
+    get: operations['list_memories_api_v1_memories_get'];
+    put?: never;
+    /** 手动新建一条长期记忆 */
+    post: operations['create_memory_api_v1_memories_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/memories/{memory_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** 删除记忆（以后不再自动加回） */
+    delete: operations['delete_memory_api_v1_memories__memory_id__delete'];
+    options?: never;
+    head?: never;
+    /** 编辑记忆（改内容时自动固定） */
+    patch: operations['update_memory_api_v1_memories__memory_id__patch'];
+    trace?: never;
+  };
+  '/api/v1/memories/{memory_id}/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 确认并固定一条自动抽取的记忆 */
+    post: operations['confirm_memory_api_v1_memories__memory_id__confirm_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 获取当前用户画像 */
+    get: operations['get_profile_api_v1_profile_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile/versions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 画像历史版本列表 */
+    get: operations['list_versions_api_v1_profile_versions_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile/versions/{version_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 获取某个画像历史版本详情 */
+    get: operations['get_version_api_v1_profile_versions__version_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile/sections/{section_key}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** 编辑画像某一节并锁定 */
+    put: operations['edit_section_api_v1_profile_sections__section_key__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile/sections/{section_key}/unlock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 解除画像某一节的锁定 */
+    post: operations['unlock_section_api_v1_profile_sections__section_key__unlock_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile/rebuild': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 立即根据当前记忆重建一次画像 */
+    post: operations['rebuild_now_api_v1_profile_rebuild_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/feedback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 提交显式反馈（👍 / 👎） */
+    post: operations['create_feedback_api_v1_feedback_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/guidelines': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 列出行为准则 */
+    get: operations['list_guidelines_api_v1_guidelines_get'];
+    put?: never;
+    /** 手动新建一条行为准则 */
+    post: operations['create_guideline_api_v1_guidelines_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/guidelines/{guideline_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** 编辑准则或切换启用/停用状态 */
+    patch: operations['update_guideline_api_v1_guidelines__guideline_id__patch'];
+    trace?: never;
+  };
+  '/api/v1/evolutions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 分页查询进化日志与待确认提议 */
+    get: operations['list_evolutions_api_v1_evolutions_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/evolutions/{evolution_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 获取进化日志详情 */
+    get: operations['get_evolution_api_v1_evolutions__evolution_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/evolutions/{evolution_id}/rollback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 一键回滚一条已生效的变更 */
+    post: operations['rollback_evolution_api_v1_evolutions__evolution_id__rollback_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/evolutions/{evolution_id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 批准一条待确认提议 */
+    post: operations['approve_evolution_api_v1_evolutions__evolution_id__approve_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/evolutions/{evolution_id}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 拒绝一条待确认提议（30 天内不再重复提出） */
+    post: operations['reject_evolution_api_v1_evolutions__evolution_id__reject_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reflections': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 分页列出每日小结 / 回顾 */
+    get: operations['list_reflections_api_v1_reflections_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reflections/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 读取每日小结推送开关 */
+    get: operations['get_reflection_settings_api_v1_reflections_settings_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** 设置每日小结推送开关 */
+    patch: operations['update_reflection_settings_api_v1_reflections_settings_patch'];
+    trace?: never;
+  };
+  '/api/v1/reflections/daily': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** 立即生成今天的每日小结 */
+    post: operations['generate_daily_now_api_v1_reflections_daily_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reflections/{reflection_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 查看某篇回顾详情 */
+    get: operations['get_reflection_api_v1_reflections__reflection_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/conversations': {
     parameters: {
       query?: never;
@@ -605,6 +966,23 @@ export interface paths {
     };
     /** 历史轮次分页（第 1 页最新，页内按时间从旧到新） */
     get: operations['turns_api_v1_conversations__conversation_id__turns_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/conversations/{conversation_id}/trace': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** 会话执行轨迹（每步 token 用量、工具调用耗时） */
+    get: operations['trace_api_v1_conversations__conversation_id__trace_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -922,6 +1300,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[CreateFeedbackOut] */
+    ApiResponse_CreateFeedbackOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['CreateFeedbackOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[DeleteRecordOut] */
     ApiResponse_DeleteRecordOut_: {
       /**
@@ -1004,6 +1404,72 @@ export interface components {
       message: string;
       /** @description 业务数据；失败时为 null 或错误详情 */
       data?: components['schemas']['DissolveAlbumOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[EditProfileSectionOut] */
+    ApiResponse_EditProfileSectionOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['EditProfileSectionOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[EvolutionOut] */
+    ApiResponse_EvolutionOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['EvolutionOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[GuidelineOut] */
+    ApiResponse_GuidelineOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['GuidelineOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -1120,6 +1586,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[MemoryOut] */
+    ApiResponse_MemoryOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['MemoryOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[NoneType] */
     ApiResponse_NoneType_: {
       /**
@@ -1189,6 +1677,94 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[Page[EvolutionOut]] */
+    ApiResponse_Page_EvolutionOut__: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['Page_EvolutionOut_'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[Page[MemoryOut]] */
+    ApiResponse_Page_MemoryOut__: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['Page_MemoryOut_'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[Page[ProfileVersionSummaryOut]] */
+    ApiResponse_Page_ProfileVersionSummaryOut__: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['Page_ProfileVersionSummaryOut_'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[Page[ReflectionOut]] */
+    ApiResponse_Page_ReflectionOut__: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['Page_ReflectionOut_'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[Page[ReminderOut]] */
     ApiResponse_Page_ReminderOut__: {
       /**
@@ -1249,6 +1825,28 @@ export interface components {
       message: string;
       /** @description 业务数据；失败时为 null 或错误详情 */
       data?: components['schemas']['Page_TurnOut_'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[ProfileOut] */
+    ApiResponse_ProfileOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['ProfileOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -1343,6 +1941,50 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[ReflectionOut] */
+    ApiResponse_ReflectionOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['ReflectionOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[ReflectionSettingsOut] */
+    ApiResponse_ReflectionSettingsOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['ReflectionSettingsOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[ReminderDetailOut] */
     ApiResponse_ReminderDetailOut_: {
       /**
@@ -1431,6 +2073,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[RollbackEvolutionOut] */
+    ApiResponse_RollbackEvolutionOut_: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['RollbackEvolutionOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[SubscribeOut] */
     ApiResponse_SubscribeOut_: {
       /**
@@ -1497,6 +2161,28 @@ export interface components {
        */
       requestId: string;
     };
+    /** ApiResponse[Union[GuidelineOut, NoneType]] */
+    ApiResponse_Union_GuidelineOut__NoneType__: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['GuidelineOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
     /** ApiResponse[Union[RecordPageOut, SearchPageOut]] */
     ApiResponse_Union_RecordPageOut__SearchPageOut__: {
       /**
@@ -1516,6 +2202,28 @@ export interface components {
        * @description 业务数据；失败时为 null 或错误详情
        */
       data?: components['schemas']['RecordPageOut'] | components['schemas']['SearchPageOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[Union[ReflectionOut, NoneType]] */
+    ApiResponse_Union_ReflectionOut__NoneType__: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /** @description 业务数据；失败时为 null 或错误详情 */
+      data?: components['schemas']['ReflectionOut'] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -1560,6 +2268,31 @@ export interface components {
       message: string;
       /** @description 业务数据；失败时为 null 或错误详情 */
       data?: components['schemas']['VapidPublicKeyOut'] | null;
+      /**
+       * Requestid
+       * @description 请求 ID，排查问题时提供
+       */
+      requestId: string;
+    };
+    /** ApiResponse[list[GuidelineOut]] */
+    ApiResponse_list_GuidelineOut__: {
+      /**
+       * Code
+       * @description 错误码；成功为 OK
+       * @default OK
+       */
+      code: string;
+      /**
+       * Message
+       * @description 给人看的说明
+       * @default 成功
+       */
+      message: string;
+      /**
+       * Data
+       * @description 业务数据；失败时为 null 或错误详情
+       */
+      data?: components['schemas']['GuidelineOut'][] | null;
       /**
        * Requestid
        * @description 请求 ID，排查问题时提供
@@ -1711,6 +2444,75 @@ export interface components {
       lastTurnAt: string | null;
     };
     /**
+     * CreateFeedbackIn
+     * @description 提交 👍 / 👎 反馈。
+     */
+    CreateFeedbackIn: {
+      /** @default message */
+      targetType: components['schemas']['FeedbackTargetLiteral'];
+      /** Targetid */
+      targetId: string;
+      /**
+       * Kind
+       * @default thumb
+       * @constant
+       */
+      kind: 'thumb';
+      /**
+       * Value
+       * @enum {integer}
+       */
+      value: -1 | 1;
+      /** Comment */
+      comment?: string | null;
+    };
+    /**
+     * CreateFeedbackOut
+     * @description 提交反馈响应。
+     */
+    CreateFeedbackOut: {
+      /** Feedbackid */
+      feedbackId: string;
+    };
+    /**
+     * CreateGuidelineIn
+     * @description 手动新建一条行为准则。
+     */
+    CreateGuidelineIn: {
+      /** @default chat */
+      scope: components['schemas']['GuidelineScopeLiteral'];
+      /** Content */
+      content: string;
+    };
+    /**
+     * CreateMemoryIn
+     * @description 手动新建一条记忆。
+     */
+    CreateMemoryIn: {
+      /**
+       * Content
+       * @description 一句话记忆内容
+       */
+      content: string;
+      /** @default fact */
+      kind: components['schemas']['MemoryKindLiteral'];
+      section?: components['schemas']['ProfileSectionKeyLiteral'] | null;
+      /** Subject */
+      subject?: string | null;
+      /**
+       * Importance
+       * @default 4
+       */
+      importance: number;
+      /**
+       * Pinned
+       * @default true
+       */
+      pinned: boolean;
+      /** Validfrom */
+      validFrom?: string | null;
+    };
+    /**
      * CreateRecordIn
      * @description 新建文字或链接记录。
      */
@@ -1849,6 +2651,34 @@ export interface components {
     /** @description ISO 8601 时长：P30D、P1W、PT2H、PT30M（不接受年和月） */
     Duration: string;
     /**
+     * EditProfileSectionIn
+     * @description 编辑某一节画像。
+     */
+    EditProfileSectionIn: {
+      /**
+       * Body
+       * @description 要点 Markdown
+       */
+      body: string;
+      /**
+       * Baseversion
+       * @description 乐观锁版本号（初始空白画像为 0）
+       */
+      baseVersion: number;
+    };
+    /**
+     * EditProfileSectionOut
+     * @description 编辑或解锁某一节后的结果。
+     */
+    EditProfileSectionOut: {
+      /** Version */
+      version: number;
+      /** Sectionkey */
+      sectionKey: string;
+      /** Locked */
+      locked: boolean;
+    };
+    /**
      * ErrorOut
      * @description 最近一次失败的原因。
      */
@@ -1861,6 +2691,59 @@ export interface components {
       /** Message */
       message: string;
     };
+    /** @enum {string} */
+    EvolutionImportanceLiteral: 'minor' | 'major';
+    /** @enum {string} */
+    EvolutionMechanismLiteral:
+      'memory' | 'profile' | 'guideline' | 'param' | 'reflection' | 'skill';
+    /**
+     * EvolutionOut
+     * @description 一条进化日志或提议。
+     */
+    EvolutionOut: {
+      /** Id */
+      id: string;
+      /** Mechanism */
+      mechanism: string;
+      /** Action */
+      action: string;
+      /** Targettype */
+      targetType: string;
+      /** Targetid */
+      targetId: string;
+      /** Status */
+      status: string;
+      /** Importance */
+      importance: string;
+      /** Summary */
+      summary: string;
+      /** Reason */
+      reason: string;
+      /** Evidence */
+      evidence: {
+        [key: string]: string;
+      }[];
+      /** Before */
+      before: {
+        [key: string]: unknown;
+      } | null;
+      /** After */
+      after: {
+        [key: string]: unknown;
+      } | null;
+      /** Rollbackof */
+      rollbackOf: string | null;
+      /** Createdat */
+      createdAt: string | null;
+      /** Appliedat */
+      appliedAt: string | null;
+      /** Resolvedat */
+      resolvedAt: string | null;
+      /** Rollbackable */
+      rollbackable: boolean;
+    };
+    /** @enum {string} */
+    EvolutionStatusLiteral: 'proposed' | 'applied' | 'rejected' | 'rolled_back';
     /**
      * ExportRequest
      * @description 导出请求。
@@ -1872,6 +2755,17 @@ export interface components {
        */
       password: string;
     };
+    /** @enum {string} */
+    FeedbackTargetLiteral:
+      | 'message'
+      | 'record'
+      | 'reminder'
+      | 'memory'
+      | 'profile'
+      | 'guideline'
+      | 'skill'
+      | 'skill_run'
+      | 'reflection';
     /**
      * FileOut
      * @description 记录的原文件。
@@ -1897,6 +2791,38 @@ export interface components {
     };
     /** @description 触发记录 ID（推送 data.fireId） */
     FireIdText: string;
+    /**
+     * GuidelineOut
+     * @description 一条行为准则。
+     */
+    GuidelineOut: {
+      /** Id */
+      id: string;
+      /** Scope */
+      scope: string;
+      /** Content */
+      content: string;
+      /** Source */
+      source: string;
+      /** Status */
+      status: string;
+      /** Supersedesid */
+      supersedesId: string | null;
+      /** Evidence */
+      evidence: {
+        [key: string]: string;
+      }[];
+      /** Createdat */
+      createdAt: string | null;
+      /** Activatedat */
+      activatedAt: string | null;
+      /** Retiredat */
+      retiredAt: string | null;
+    };
+    /** @enum {string} */
+    GuidelineScopeLiteral: 'global' | 'chat' | 'capture' | 'reminder' | 'reflection' | 'decision';
+    /** @enum {string} */
+    GuidelineStatusLiteral: 'proposed' | 'active' | 'retired' | 'rejected';
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -1978,7 +2904,7 @@ export interface components {
       oldestQueuedAgeSeconds: number;
     };
     /** @enum {string} */
-    Kind: 'text' | 'link' | 'audio' | 'image' | 'file';
+    Kind: 'text' | 'link' | 'audio' | 'image' | 'file' | 'insight';
     /**
      * LinkedReminderOut
      * @description 由这条记录创建的提醒（自动创建或采纳建议创建）及其当前状态。
@@ -2114,6 +3040,54 @@ export interface components {
        */
       timezone: string;
     };
+    /** @enum {string} */
+    MemoryKindLiteral: 'fact' | 'preference' | 'goal' | 'person' | 'habit_pattern' | 'value';
+    /**
+     * MemoryOut
+     * @description 一条长期记忆。
+     */
+    MemoryOut: {
+      /** Id */
+      id: string;
+      /** Kind */
+      kind: string;
+      /** Section */
+      section: string;
+      /** Subject */
+      subject: string | null;
+      /** Content */
+      content: string;
+      /** Confidence */
+      confidence: number;
+      /** Importance */
+      importance: number;
+      /** Status */
+      status: string;
+      /** Pinned */
+      pinned: boolean;
+      /** Sensitive */
+      sensitive: boolean;
+      /** Sourcerefs */
+      sourceRefs: components['schemas']['SourceRefOut'][];
+      /** Validfrom */
+      validFrom: string | null;
+      /** Validto */
+      validTo: string | null;
+      /** Supersededby */
+      supersededBy: string | null;
+      /** Accesscount */
+      accessCount: number;
+      /** Lastaccessedat */
+      lastAccessedAt: string | null;
+      /** Createdby */
+      createdBy: string;
+      /** Createdat */
+      createdAt: string | null;
+      /** Updatedat */
+      updatedAt: string | null;
+    };
+    /** @enum {string} */
+    MemoryStatusLiteral: 'active' | 'dormant' | 'superseded' | 'retracted';
     /**
      * ModelOut
      * @description 会话绑定的模型。
@@ -2170,6 +3144,86 @@ export interface components {
     Page_ConversationItemOut_: {
       /** Items */
       items: components['schemas']['ConversationItemOut'][];
+      /**
+       * Total
+       * @description 总条数
+       */
+      total: number;
+      /**
+       * Page
+       * @description 页码，从 1 开始
+       */
+      page: number;
+      /**
+       * Pagesize
+       * @description 每页条数
+       */
+      pageSize: number;
+    };
+    /** Page[EvolutionOut] */
+    Page_EvolutionOut_: {
+      /** Items */
+      items: components['schemas']['EvolutionOut'][];
+      /**
+       * Total
+       * @description 总条数
+       */
+      total: number;
+      /**
+       * Page
+       * @description 页码，从 1 开始
+       */
+      page: number;
+      /**
+       * Pagesize
+       * @description 每页条数
+       */
+      pageSize: number;
+    };
+    /** Page[MemoryOut] */
+    Page_MemoryOut_: {
+      /** Items */
+      items: components['schemas']['MemoryOut'][];
+      /**
+       * Total
+       * @description 总条数
+       */
+      total: number;
+      /**
+       * Page
+       * @description 页码，从 1 开始
+       */
+      page: number;
+      /**
+       * Pagesize
+       * @description 每页条数
+       */
+      pageSize: number;
+    };
+    /** Page[ProfileVersionSummaryOut] */
+    Page_ProfileVersionSummaryOut_: {
+      /** Items */
+      items: components['schemas']['ProfileVersionSummaryOut'][];
+      /**
+       * Total
+       * @description 总条数
+       */
+      total: number;
+      /**
+       * Page
+       * @description 页码，从 1 开始
+       */
+      page: number;
+      /**
+       * Pagesize
+       * @description 每页条数
+       */
+      pageSize: number;
+    };
+    /** Page[ReflectionOut] */
+    Page_ReflectionOut_: {
+      /** Items */
+      items: components['schemas']['ReflectionOut'][];
       /**
        * Total
        * @description 总条数
@@ -2245,6 +3299,81 @@ export interface components {
        * @description 每页条数
        */
       pageSize: number;
+    };
+    /**
+     * ProfileItemOut
+     * @description 画像某一节里的单条要点。
+     */
+    ProfileItemOut: {
+      /** Text */
+      text: string;
+      /** Memoryids */
+      memoryIds: string[];
+    };
+    /**
+     * ProfileOut
+     * @description 当前用户画像。
+     */
+    ProfileOut: {
+      /** Id */
+      id: string | null;
+      /** Version */
+      version: number;
+      /**
+       * Createdat
+       * Format: date-time
+       */
+      createdAt: string;
+      /** Createdby */
+      createdBy: string;
+      /** Reason */
+      reason: string;
+      /** Diffmd */
+      diffMd: string | null;
+      /** Sections */
+      sections: components['schemas']['ProfileSectionOut'][];
+    };
+    /** @enum {string} */
+    ProfileSectionKeyLiteral:
+      'basic' | 'work' | 'relations' | 'health' | 'interests' | 'goals' | 'preferences' | 'values';
+    /**
+     * ProfileSectionOut
+     * @description 画像的一节。
+     */
+    ProfileSectionOut: {
+      /** Key */
+      key: string;
+      /** Title */
+      title: string;
+      /** Body */
+      body: string;
+      /** Locked */
+      locked: boolean;
+      /** Items */
+      items: components['schemas']['ProfileItemOut'][];
+    };
+    /**
+     * ProfileVersionSummaryOut
+     * @description 画像历史版本列表项。
+     */
+    ProfileVersionSummaryOut: {
+      /** Id */
+      id: string;
+      /** Version */
+      version: number;
+      /**
+       * Createdat
+       * Format: date-time
+       */
+      createdAt: string;
+      /** Createdby */
+      createdBy: string;
+      /** Reason */
+      reason: string;
+      /** Basedonversion */
+      basedOnVersion: number | null;
+      /** Diffmd */
+      diffMd: string | null;
     };
     /**
      * PushTestIn
@@ -2472,6 +3601,51 @@ export interface components {
       page: number;
       /** Pagesize */
       pageSize: number;
+    };
+    /**
+     * ReflectionOut
+     * @description 一篇每日小结 / 回顾。
+     */
+    ReflectionOut: {
+      /** Id */
+      id: string;
+      /** Period */
+      period: string;
+      /**
+       * Periodstart
+       * Format: date
+       */
+      periodStart: string;
+      /**
+       * Periodend
+       * Format: date
+       */
+      periodEnd: string;
+      /** Contentmd */
+      contentMd: string;
+      /** Highlights */
+      highlights: {
+        [key: string]: unknown;
+      };
+      /** Recordid */
+      recordId: string | null;
+      /** Notified */
+      notified: boolean;
+      /**
+       * Createdat
+       * Format: date-time
+       */
+      createdAt: string;
+    };
+    /** @enum {string} */
+    ReflectionPeriodLiteral: 'daily' | 'weekly' | 'monthly';
+    /**
+     * ReflectionSettingsOut
+     * @description 反思推送配置。
+     */
+    ReflectionSettingsOut: {
+      /** Dailynotify */
+      dailyNotify: boolean;
     };
     /**
      * ReminderDetailOut
@@ -2843,6 +4017,14 @@ export interface components {
       cost: string;
     };
     /**
+     * RollbackEvolutionOut
+     * @description 回滚结果。
+     */
+    RollbackEvolutionOut: {
+      /** Rollbackevolutionid */
+      rollbackEvolutionId: string;
+    };
+    /**
      * SearchItemOut
      * @description 搜索结果的一项。
      */
@@ -2974,6 +4156,18 @@ export interface components {
        */
       until?: string | null;
       fireId?: components['schemas']['FireIdText'] | null;
+    };
+    /**
+     * SourceRefOut
+     * @description 证据来源。
+     */
+    SourceRefOut: {
+      /** Type */
+      type: string;
+      /** Id */
+      id: string;
+      /** Quote */
+      quote: string;
     };
     /** @enum {string} */
     Status: 'pending' | 'processing' | 'ready' | 'failed';
@@ -3158,6 +4352,32 @@ export interface components {
       pendingApprovals?: components['schemas']['ApprovalOut'][];
     };
     /**
+     * UpdateGuidelineIn
+     * @description 编辑准则或切换状态。
+     */
+    UpdateGuidelineIn: {
+      /** Content */
+      content?: string | null;
+      scope?: components['schemas']['GuidelineScopeLiteral'] | null;
+      status?: components['schemas']['GuidelineStatusLiteral'] | null;
+    };
+    /**
+     * UpdateMemoryIn
+     * @description 编辑一条记忆。
+     */
+    UpdateMemoryIn: {
+      /** Content */
+      content?: string | null;
+      kind?: components['schemas']['MemoryKindLiteral'] | null;
+      section?: components['schemas']['ProfileSectionKeyLiteral'] | null;
+      /** Subject */
+      subject?: string | null;
+      /** Importance */
+      importance?: number | null;
+      /** Pinned */
+      pinned?: boolean | null;
+    };
+    /**
      * UpdateRecordIn
      * @description 修改标题和 / 或标签。原文、类型、URL、文件不能改（出现即 ``RECORD_CONTENT_IMMUTABLE``）。
      */
@@ -3197,6 +4417,14 @@ export interface components {
        * @description 不可修改
        */
       file?: unknown;
+    };
+    /**
+     * UpdateReflectionSettingsIn
+     * @description 修改反思推送配置。
+     */
+    UpdateReflectionSettingsIn: {
+      /** Dailynotify */
+      dailyNotify: boolean;
     };
     /**
      * UpdateReminderIn
@@ -4736,6 +5964,788 @@ export interface operations {
       };
     };
   };
+  list_memories_api_v1_memories_get: {
+    parameters: {
+      query?: {
+        /** @description 关键词 */
+        q?: string | null;
+        /** @description 记忆类型 */
+        kind?: components['schemas']['MemoryKindLiteral'] | null;
+        /** @description 画像章节 */
+        section?: components['schemas']['ProfileSectionKeyLiteral'] | null;
+        /** @description 状态 */
+        status?: components['schemas']['MemoryStatusLiteral'] | null;
+        /** @description 页码，从 1 开始 */
+        page?: number;
+        /** @description 每页条数，最大 100 */
+        pageSize?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_Page_MemoryOut__'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  create_memory_api_v1_memories_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateMemoryIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_MemoryOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  delete_memory_api_v1_memories__memory_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 记忆 ID */
+        memory_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_NoneType_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  update_memory_api_v1_memories__memory_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 记忆 ID */
+        memory_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMemoryIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_MemoryOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  confirm_memory_api_v1_memories__memory_id__confirm_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 记忆 ID */
+        memory_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_MemoryOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_profile_api_v1_profile_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_ProfileOut_'];
+        };
+      };
+    };
+  };
+  list_versions_api_v1_profile_versions_get: {
+    parameters: {
+      query?: {
+        /** @description 页码，从 1 开始 */
+        page?: number;
+        /** @description 每页条数，最大 100 */
+        pageSize?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_Page_ProfileVersionSummaryOut__'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_version_api_v1_profile_versions__version_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 画像版本 ID */
+        version_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_ProfileOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  edit_section_api_v1_profile_sections__section_key__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 章节 key */
+        section_key: components['schemas']['ProfileSectionKeyLiteral'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditProfileSectionIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_EditProfileSectionOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  unlock_section_api_v1_profile_sections__section_key__unlock_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 章节 key */
+        section_key: components['schemas']['ProfileSectionKeyLiteral'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_EditProfileSectionOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rebuild_now_api_v1_profile_rebuild_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_ProfileOut_'];
+        };
+      };
+    };
+  };
+  create_feedback_api_v1_feedback_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateFeedbackIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_CreateFeedbackOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_guidelines_api_v1_guidelines_get: {
+    parameters: {
+      query?: {
+        /** @description 按状态筛选 */
+        status?: components['schemas']['GuidelineStatusLiteral'] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_list_GuidelineOut__'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  create_guideline_api_v1_guidelines_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateGuidelineIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_Union_GuidelineOut__NoneType__'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  update_guideline_api_v1_guidelines__guideline_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guideline_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateGuidelineIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_GuidelineOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_evolutions_api_v1_evolutions_get: {
+    parameters: {
+      query?: {
+        mechanism?: components['schemas']['EvolutionMechanismLiteral'] | null;
+        importance?: components['schemas']['EvolutionImportanceLiteral'] | null;
+        status?: components['schemas']['EvolutionStatusLiteral'] | null;
+        /** @description 页码，从 1 开始 */
+        page?: number;
+        /** @description 每页条数，最大 100 */
+        pageSize?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_Page_EvolutionOut__'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_evolution_api_v1_evolutions__evolution_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        evolution_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_EvolutionOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rollback_evolution_api_v1_evolutions__evolution_id__rollback_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        evolution_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_RollbackEvolutionOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  approve_evolution_api_v1_evolutions__evolution_id__approve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        evolution_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_EvolutionOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reject_evolution_api_v1_evolutions__evolution_id__reject_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        evolution_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_EvolutionOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_reflections_api_v1_reflections_get: {
+    parameters: {
+      query?: {
+        period?: components['schemas']['ReflectionPeriodLiteral'] | null;
+        /** @description 页码，从 1 开始 */
+        page?: number;
+        /** @description 每页条数，最大 100 */
+        pageSize?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_Page_ReflectionOut__'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_reflection_settings_api_v1_reflections_settings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_ReflectionSettingsOut_'];
+        };
+      };
+    };
+  };
+  update_reflection_settings_api_v1_reflections_settings_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateReflectionSettingsIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_ReflectionSettingsOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  generate_daily_now_api_v1_reflections_daily_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_Union_ReflectionOut__NoneType__'];
+        };
+      };
+    };
+  };
+  get_reflection_api_v1_reflections__reflection_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reflection_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiResponse_ReflectionOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   list_all_api_v1_conversations_get: {
     parameters: {
       query?: {
@@ -4846,6 +6856,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApiResponse_Page_TurnOut__'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  trace_api_v1_conversations__conversation_id__trace_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 会话 ID */
+        conversation_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       /** @description Validation Error */

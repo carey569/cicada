@@ -28,6 +28,7 @@ from cicada.assistant.app.conversations import (
 from cicada.assistant.app.resolve_approval import ResolveApproval
 from cicada.assistant.app.start_turn import StartTurn, StartTurnCommand
 from cicada.assistant.app.supervisor import TurnSupervisor
+from cicada.assistant.app.trace import ConversationTrace, GetConversationTrace
 from cicada.platform.api import (
     ApiResponse,
     Page,
@@ -69,12 +70,55 @@ SSE_DOC = (
 )
 
 
+def _trace_out(trace: ConversationTrace) -> dict[str, object]:
+    return {
+        "conversationId": str(trace.conversation_id),
+        "model": trace.model,
+        "turns": [
+            {
+                "turnId": str(t.turn_id),
+                "status": t.status,
+                "userText": t.user_text,
+                "startedAt": t.started_at.isoformat().replace("+00:00", "Z"),
+                "finishedAt": (
+                    t.finished_at.isoformat().replace("+00:00", "Z")
+                    if t.finished_at is not None
+                    else None
+                ),
+                "durationMs": t.duration_ms,
+                "steps": [
+                    {
+                        "step": s.step,
+                        "model": s.model,
+                        "inputTokens": s.input_tokens,
+                        "cacheHitTokens": s.cache_hit_tokens,
+                        "outputTokens": s.output_tokens,
+                        "reasoningTokens": s.reasoning_tokens,
+                        "tools": [
+                            {
+                                "name": tool.name,
+                                "label": tool.label,
+                                "ok": tool.ok,
+                                "durationMs": tool.duration_ms,
+                            }
+                            for tool in s.tools
+                        ],
+                    }
+                    for s in t.steps
+                ],
+            }
+            for t in trace.turns
+        ],
+    }
+
+
 def build_router(
     *,
     create: CreateConversation,
     list_conversations: ListConversations,
     get_conversation: GetConversation,
     list_turns: ListTurns,
+    get_trace: GetConversationTrace | None = None,
     start_turn: StartTurn,
     supervisor: TurnSupervisor,
     cancel_turn: CancelTurn,
@@ -131,6 +175,15 @@ def build_router(
         ] = 30,
     ) -> JSONResponse:
         return ok(turn_page_out(await list_turns(conversation_id, page, page_size)))
+
+    @router.get(
+        "/{conversation_id}/trace",
+        summary="会话执行轨迹（每步 token 用量、工具调用耗时）",
+    )
+    async def trace(conversation_id: ConversationIdPath) -> JSONResponse:
+        if get_trace is None:
+            return ok({"conversationId": str(conversation_id), "model": "", "turns": []})
+        return ok(_trace_out(await get_trace(conversation_id)))
 
     @router.post(
         "/{conversation_id}/messages",

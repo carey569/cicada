@@ -36,6 +36,7 @@ class RecordKind(StrEnum):
     AUDIO = "audio"
     IMAGE = "image"
     FILE = "file"
+    INSIGHT = "insight"
 
 
 class ProcessingStatus(StrEnum):
@@ -56,6 +57,8 @@ class RecordOrigin(StrEnum):
     """对话里 agent 的 save_record 工具。"""
     PHOTO_SYNC = "photo_sync"
     """iPhone 相册自动同步（iOS App）。「库」列表默认不显示，见 iOS 相册同步设计 §3.5。"""
+    REFLECTION = "reflection"
+    """定期反思（每日小结、周回顾等）生成的 insight 记录；不参与记忆抽取。"""
 
 
 class ContentSource(StrEnum):
@@ -440,6 +443,38 @@ class Record:
         if duplicate_of is not None:
             record.meta["duplicate_of"] = duplicate_of
         return record
+
+    @classmethod
+    def capture_insight(
+        cls,
+        title: str,
+        body_md: str,
+        *,
+        captured_at: datetime,
+        tags: Sequence[str] | None = None,
+    ) -> "Record":
+        """反思 / 小结生成的 insight 记录：直接为 ready 状态，不触发记忆抽取。"""
+        body = body_md.strip()
+        if not body:
+            raise InvalidRecordError("反思内容不能为空")
+        aware = _require_aware(captured_at, "capturedAt")
+        clean_title = " ".join(title.split())[:MAX_TITLE_CHARS] or "每日小结"
+        return cls(
+            id=None,
+            kind=RecordKind.INSIGHT,
+            origin=RecordOrigin.REFLECTION,
+            raw_text=body,
+            source_url=None,
+            file_id=None,
+            content=body,
+            content_source=ContentSource.RAW,
+            title=clean_title,
+            summary="",
+            tags=normalize_tags(tags or ("回顾",)),
+            status=ProcessingStatus.READY,
+            captured_at=aware,
+            processed_at=aware,
+        )
 
     # -- 查询 -----------------------------------------------------------------
 

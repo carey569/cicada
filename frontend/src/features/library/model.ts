@@ -1,9 +1,16 @@
 import type { IconName } from '../../shared/ui/Icon';
 
-export type RecordKind = 'text' | 'link' | 'audio' | 'image' | 'file';
+export type RecordKind = 'text' | 'link' | 'audio' | 'image' | 'file' | 'insight';
 export type RecordStatus = 'pending' | 'processing' | 'ready' | 'failed';
 
-export const RECORD_KINDS: readonly RecordKind[] = ['text', 'audio', 'link', 'image', 'file'];
+export const RECORD_KINDS: readonly RecordKind[] = [
+  'text',
+  'audio',
+  'link',
+  'image',
+  'file',
+  'insight',
+];
 
 export const RECORD_KIND_LABELS: Readonly<Record<RecordKind, string>> = {
   text: '文字',
@@ -11,6 +18,7 @@ export const RECORD_KIND_LABELS: Readonly<Record<RecordKind, string>> = {
   link: '链接',
   image: '图片',
   file: '文件',
+  insight: '回顾',
 };
 
 export const RECORD_KIND_ICONS: Readonly<Record<RecordKind, IconName>> = {
@@ -19,6 +27,7 @@ export const RECORD_KIND_ICONS: Readonly<Record<RecordKind, IconName>> = {
   link: 'link',
   image: 'image',
   file: 'file',
+  insight: 'text',
 };
 
 export const RECORD_STATUS_LABELS: Readonly<Record<RecordStatus, string>> = {

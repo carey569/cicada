@@ -28,6 +28,7 @@ from cicada.assistant.adapters.llm.codec import DataclassToolCodec
 from cicada.assistant.adapters.llm.privacy import RouterPrivacyJudge
 from cicada.assistant.adapters.llm.titles import RouterTitleGenerator
 from cicada.assistant.adapters.lunar import BoraxLunarCalendar
+from cicada.assistant.adapters.memory import GuidelinesAdapter, MemoryAdapter
 from cicada.assistant.adapters.records import RecordsAdapter
 from cicada.assistant.adapters.reminders import RemindersAdapter
 from cicada.assistant.app.cancel_turn import CancelTurn
@@ -60,6 +61,13 @@ from cicada.assistant.app.run_turn import RunTurn
 from cicada.assistant.app.session_log import SessionLog
 from cicada.assistant.app.start_turn import StartTurn
 from cicada.assistant.app.supervisor import TurnSupervisor
+from cicada.assistant.app.tools.memory import (
+    GuidelinesFragment,
+    ProfileFragment,
+    remember_tool,
+    search_memories_tool,
+)
+from cicada.assistant.app.trace import GetConversationTrace, ReadConversationTurns
 from cicada.platform.llm.router import ModelRouter
 from cicada.platform.modules import BuildContext, DomainModule, ModuleBuilder
 
@@ -213,8 +221,16 @@ def make_builder(
                 search=searcher_web,
                 privacy=privacy_judge or RouterPrivacyJudge(router),
             )
-        # Phase 1 以后在这里注册记忆、准则等组件（循环代码不动），然后冻结。
+        # Phase 1：注册记忆检索 / 固定记忆工具、画像与准则系统提示片段，然后冻结。
+        memory_adapter = MemoryAdapter(ctx.exports)
+        guidelines_adapter = GuidelinesAdapter(ctx.exports)
+        components.register_tool(search_memories_tool(memory_adapter))
+        components.register_tool(remember_tool(memory_adapter))
+        components.register_fragment(ProfileFragment(memory_adapter))
+        components.register_fragment(GuidelinesFragment(guidelines_adapter))
         components.freeze(codec)
+        turn_reader = ReadConversationTurns(uow)
+        get_trace = GetConversationTrace(uow)
 
         start_turn = StartTurn(
             uow,
@@ -259,6 +275,7 @@ def make_builder(
                     list_conversations=ListConversations(uow),
                     get_conversation=GetConversation(uow, approvals=supervisor),
                     list_turns=ListTurns(uow),
+                    get_trace=get_trace,
                     start_turn=start_turn,
                     supervisor=supervisor,
                     cancel_turn=cancel_turn,
@@ -267,7 +284,12 @@ def make_builder(
                 )
             ],
             error_codes=ERROR_CODES,
-            exports={EXPORT_DUMP: export},
+            exports={
+                EXPORT_DUMP: export,
+                "turns_after": turn_reader.turns_after,
+                "turn_pair": turn_reader.turn_pair,
+                "recent_conversations_digest": turn_reader.recent_conversations_digest,
+            },
             on_startup=[reclaim_stale_turns] if ctx.process == "api" else [],
             on_shutdown=[supervisor.shutdown] if ctx.process == "api" else [],
         )

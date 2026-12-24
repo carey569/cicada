@@ -562,3 +562,71 @@ type UnitOfWorkFactory = Callable[[], UnitOfWork]
 
 SUBJECT_TURN = "turn"
 """事件日志里轮次的 subject_type。"""
+
+
+# ---------------------------------------------------------------------------
+# Phase 1：记忆、画像、准则跨领域端口
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ProfileSnapshot:
+    """注入系统提示的用户画像快照。"""
+
+    version: int
+    content_md: str
+
+
+class ProfileProvider(Protocol):
+    """读取当前用户画像（由 memory 领域提供）。"""
+
+    async def current(self) -> ProfileSnapshot | None:
+        """没有非空画像时返回 None。"""
+        ...
+
+
+@dataclass(frozen=True)
+class MemorySearchHit:
+    """``search_memories`` 工具返回的一条记忆。"""
+
+    memory_id: str
+    kind: str
+    content: str
+    confidence: float
+    pinned: bool
+    valid_from: date | None
+
+
+class MemorySearch(Protocol):
+    """语义检索用户长期记忆。"""
+
+    async def search(
+        self, query: str, *, kinds: Sequence[str] | None = None, limit: int = 8
+    ) -> list[MemorySearchHit]:
+        """按综合得分返回最相关的记忆。"""
+        ...
+
+
+@dataclass(frozen=True)
+class RememberedMemory:
+    """``remember`` 工具写入的固定记忆。"""
+
+    memory_id: str
+    content: str
+    superseded_ids: tuple[str, ...] = ()
+
+
+class MemoryWriter(Protocol):
+    """写入固定记忆。"""
+
+    async def remember(self, content: str, *, kind: str) -> RememberedMemory:
+        """创建固定记忆并返回结果。"""
+        ...
+
+
+class GuidelineProvider(Protocol):
+    """读取生效中的用户行为准则（由 evolution 领域提供）。"""
+
+    async def active(self, scopes: Sequence[str]) -> list[str]:
+        """按生效时间顺序返回准则内容列表。"""
+        ...

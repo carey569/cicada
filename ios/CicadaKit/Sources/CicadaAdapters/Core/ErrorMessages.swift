@@ -53,6 +53,18 @@ public enum ErrorMessages {
         "PASSWORD_NOT_SET": "还没有设置密码，请在服务器上运行 cicada set-password",
         "DEVICE_NOT_FOUND": "这台设备已经撤销过了",
         "CSRF_CHECK_FAILED": "请求校验失败，请刷新页面",
+        // memory / evolution
+        "MEMORY_NOT_FOUND": "这条记忆不存在或已删除",
+        "MEMORY_NOT_ACTIVE": "这条记忆当前状态不能执行该操作",
+        "PROFILE_SECTION_NOT_FOUND": "画像章节不存在",
+        "PROFILE_VERSION_CONFLICT": "画像已被更新，请刷新后再编辑",
+        "FEEDBACK_TARGET_NOT_FOUND": "反馈对象不存在",
+        "GUIDELINE_NOT_FOUND": "这条准则不存在",
+        "GUIDELINE_LIMIT_EXCEEDED": "生效中的准则已达上限（30 条），请先停用不再需要的准则",
+        "EVOLUTION_NOT_FOUND": "这条进化日志不存在",
+        "EVOLUTION_NOT_ROLLBACKABLE": "这条记录不能回滚",
+        "EVOLUTION_ROLLBACK_CONFLICT": "同一对象之后还有更新的变更，请先回滚最新的那条",
+        "EVOLUTION_NOT_PROPOSED": "这条记录不是待确认提议",
         // 客户端
         "NETWORK_ERROR": "网络连接失败",
         "TIMEOUT": "请求超时，请重试",

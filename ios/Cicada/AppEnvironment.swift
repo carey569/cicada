@@ -33,6 +33,8 @@ final class AppEnvironment {
     let devices: any DevicesGateway
     /// 用量统计接口。
     let usage: any UsageStatsGateway
+    /// Phase 1 自进化接口（记忆、画像、反馈、准则、进化日志、回顾）。
+    let evolution: any EvolutionGateway
     /// 带令牌的图片加载和缓存。
     let images: ImageLoader
 
@@ -71,6 +73,7 @@ final class AppEnvironment {
         records = HTTPRecordsGateway(client: api)
         devices = HTTPDevicesGateway(client: api)
         usage = HTTPUsageStatsGateway(client: api)
+        evolution = HTTPEvolutionGateway(client: api)
         images = ImageLoader(client: api)
 
         // 相册同步：目录名沿用旧版「Cicada 同步」的，覆盖安装后同步进度还在。

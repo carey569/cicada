@@ -25,6 +25,7 @@ enum AppTheme {
         case .link: .blue
         case .image: .teal
         case .file: .orange
+        case .insight: .purple
         }
     }
 

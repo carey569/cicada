@@ -82,6 +82,8 @@ containers = [  # 每新增一个领域，在这里加一项
   "cicada.reminders",
   "cicada.notifications",
   "cicada.identity",
+  "cicada.memory",
+  "cicada.evolution",
 ]
 
 [[tool.importlinter.contracts]]
@@ -93,6 +95,8 @@ source_modules = [
   "cicada.reminders.domain", "cicada.reminders.app",
   "cicada.notifications.domain", "cicada.notifications.app",
   "cicada.identity.domain", "cicada.identity.app",
+  "cicada.memory.domain", "cicada.memory.app",
+  "cicada.evolution.domain", "cicada.evolution.app",
 ]
 forbidden_modules = [
   "fastapi", "starlette", "sqlalchemy", "asyncpg", "pydantic",
@@ -104,28 +108,40 @@ forbidden_modules = [
 name = "records 不依赖其它领域"
 type = "forbidden"
 source_modules = ["cicada.records.domain", "cicada.records.app"]
-forbidden_modules = ["cicada.assistant", "cicada.reminders", "cicada.notifications", "cicada.identity"]
+forbidden_modules = ["cicada.assistant", "cicada.reminders", "cicada.notifications", "cicada.identity", "cicada.memory", "cicada.evolution"]
 
 [[tool.importlinter.contracts]]
 name = "assistant 不依赖其它领域"
 type = "forbidden"
 source_modules = ["cicada.assistant.domain", "cicada.assistant.app"]
-forbidden_modules = ["cicada.records", "cicada.reminders", "cicada.notifications", "cicada.identity"]
+forbidden_modules = ["cicada.records", "cicada.reminders", "cicada.notifications", "cicada.identity", "cicada.memory", "cicada.evolution"]
 
 [[tool.importlinter.contracts]]
 name = "reminders 不依赖其它领域"
 type = "forbidden"
 source_modules = ["cicada.reminders.domain", "cicada.reminders.app"]
-forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.notifications", "cicada.identity"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.notifications", "cicada.identity", "cicada.memory", "cicada.evolution"]
 
 [[tool.importlinter.contracts]]
 name = "notifications 不依赖其它领域"
 type = "forbidden"
 source_modules = ["cicada.notifications.domain", "cicada.notifications.app"]
-forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.identity"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.identity", "cicada.memory", "cicada.evolution"]
 
 [[tool.importlinter.contracts]]
 name = "identity 不依赖其它领域"
 type = "forbidden"
 source_modules = ["cicada.identity.domain", "cicada.identity.app"]
-forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.notifications"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.notifications", "cicada.memory", "cicada.evolution"]
+
+[[tool.importlinter.contracts]]
+name = "memory 不依赖其它领域"
+type = "forbidden"
+source_modules = ["cicada.memory.domain", "cicada.memory.app"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.notifications", "cicada.identity", "cicada.evolution"]
+
+[[tool.importlinter.contracts]]
+name = "evolution 不依赖其它领域"
+type = "forbidden"
+source_modules = ["cicada.evolution.domain", "cicada.evolution.app"]
+forbidden_modules = ["cicada.records", "cicada.assistant", "cicada.reminders", "cicada.notifications", "cicada.identity", "cicada.memory"]

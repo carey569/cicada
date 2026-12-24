@@ -31,3 +31,18 @@ export const AlbumDetailPage = lazy(() =>
 export const SettingsPage = lazy(() =>
   import('../features/settings').then((m) => ({ default: m.SettingsPage })),
 );
+export const ProfilePage = lazy(() =>
+  import('../features/evolution').then((m) => ({ default: m.ProfilePage })),
+);
+export const MemoriesPage = lazy(() =>
+  import('../features/evolution').then((m) => ({ default: m.MemoriesPage })),
+);
+export const GuidelinesPage = lazy(() =>
+  import('../features/evolution').then((m) => ({ default: m.GuidelinesPage })),
+);
+export const EvolutionsPage = lazy(() =>
+  import('../features/evolution').then((m) => ({ default: m.EvolutionsPage })),
+);
+export const ReflectionsPage = lazy(() =>
+  import('../features/evolution').then((m) => ({ default: m.ReflectionsPage })),
+);

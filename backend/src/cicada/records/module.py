@@ -17,6 +17,7 @@ reminders 不在时提醒降级为建议）；模型网关用 ``ctx.llm``。
 """
 
 import logging
+from collections.abc import Awaitable, Sequence
 from datetime import timedelta
 from pathlib import Path
 
@@ -65,6 +66,7 @@ from cicada.records.app.albums import (
     RenameAlbum,
     StartOrganizeAlbums,
 )
+from cicada.records.app.capture_insight import CaptureInsight
 from cicada.records.app.capture_text import CaptureText
 from cicada.records.app.config import MB, RecordsConfig
 from cicada.records.app.delete_record import DeleteRecord
@@ -261,10 +263,20 @@ def make_builder(
             documents=LocalDocumentParser(),
             config=config,
         )
+
+        async def capture_guidelines() -> Sequence[str]:
+            provider = ctx.exports.get("evolution", "active_guidelines")
+            if callable(provider):
+                result = provider(("global", "capture"))
+                if isinstance(result, Awaitable):
+                    lines = await result
+                    return [str(x) for x in lines]
+            return ()
+
         process = ProcessRecord(
             uow=uow,
             extractor=extractor,
-            enricher=ModelEnricher(llm),
+            enricher=ModelEnricher(llm, guidelines=capture_guidelines),
             scheduler=reminders,
             embedder=vectors,
             tokenizer=words,
@@ -273,6 +285,10 @@ def make_builder(
             config=config,
         )
         capture = CaptureText(uow, clk, reminders, config)
+        capture_insight = CaptureInsight(
+            uow=uow, embedder=vectors, tokenizer=words, clock=clk, config=config
+        )
+        list_records_uc = ListRecords(uow, reminders)
         search = SearchRecords(
             uow=uow,
             index=PgSearchIndex(ctx.database.session_factory),
@@ -341,7 +357,7 @@ def make_builder(
         routes = RecordsRoutes(
             capture=capture,
             upload=UploadFile(uow, files, clk, reminders, config),
-            list_records=ListRecords(uow, reminders),
+            list_records=list_records_uc,
             search=search,
             get=get,
             update=UpdateRecordTags(uow, words, reminders, clk),
@@ -406,6 +422,8 @@ def make_builder(
                 EXPORT_DATA_DUMP: ExportRecords(uow, files, user),
                 CLI_REINDEX: RecordsReindexer(StartReindex(ctx.jobs)),
                 "capture_text": capture,
+                "capture_insight": capture_insight,
+                "list_records": list_records_uc,
                 "search_records": search,
                 "get_record": get,
                 "process_record": process,

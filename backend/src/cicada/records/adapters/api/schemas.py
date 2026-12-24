@@ -17,7 +17,7 @@ from cicada.records.app.views import (
     SearchResult,
 )
 
-type Kind = Literal["text", "link", "audio", "image", "file"]
+type Kind = Literal["text", "link", "audio", "image", "file", "insight"]
 type Status = Literal["pending", "processing", "ready", "failed"]
 
 

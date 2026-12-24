@@ -16,8 +16,8 @@ from cicada.modules import MODULE_BUILDERS
 from cicada.platform.api import ErrorRegistry
 from cicada.platform.clock import Clock, SystemClock
 from cicada.platform.config import Settings
-from cicada.platform.db import Database
-from cicada.platform.events import EventLogWriter
+from cicada.platform.db import Database, bind_event_triggers
+from cicada.platform.events import EventLogWriter, EventTriggerRegistry
 from cicada.platform.files import FileStorage
 from cicada.platform.health import HealthDeps, build_health_router
 from cicada.platform.jobs import JobHandlerRegistry, JobQueueWriter
@@ -161,6 +161,8 @@ def build_runtime(
     llm = load_model_router(
         settings.models_config, session_factory=database.session_factory, clock=clock
     )
+    event_triggers = EventTriggerRegistry()
+    bind_event_triggers(database.session_factory, event_triggers, clock)
     ctx = BuildContext(
         process=process,
         settings=settings,
@@ -168,7 +170,7 @@ def build_runtime(
         clock=clock,
         settings_store=settings_store,
         files=files,
-        events=EventLogWriter(database.session_factory),
+        events=EventLogWriter(database.session_factory, triggers=event_triggers, clock=clock),
         jobs=JobQueueWriter(database.session_factory),
         exports=exports,
         llm=llm,
@@ -179,6 +181,7 @@ def build_runtime(
         if any(m.name == module.name for m in modules):
             raise ValueError(f"模块名重复: {module.name}")
         exports.add(module.name, module.exports)
+        event_triggers.register_all(module.event_triggers)
         modules.append(module)
     errors = ErrorRegistry()
     for module in modules:

@@ -96,6 +96,7 @@ extension RecordKind {
         case .audio: "waveform"
         case .image: "photo"
         case .file: "doc"
+        case .insight: "sparkles"
         }
     }
 }

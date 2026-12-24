@@ -81,7 +81,7 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 完整说明见 [docs/standards/2026-12-07-backend-architecture.md](docs/standards/2026-12-07-backend-architecture.md)，文中路径相对 `backend/`。要点：
 
 - **分层**：整洁架构（六边形）。每个业务领域 `src/cicada/<领域>/` 下分 `domain`（dataclass 实体、值对象、领域异常）、`app`（用例、`Protocol` 端口、命令与结果）、`adapters/api`（FastAPI 路由、Pydantic schema、错误码登记）、`adapters/db`（ORM 模型、仓储实现）以及其它出站适配器；横切基础设施放 `platform/`；依赖组装只在组合根中：API 进程是 `main.py` 的 `create_app()`，worker 进程是 `worker.py` 的 `create_worker()`。
-- **领域**：`records`（记录与录入加工、检索）、`assistant`（问答 agent）、`reminders`（提醒）、`notifications`（Web Push）、`identity`（登录）。新增领域要在架构文档第 2 节和 import-linter 契约里登记。
+- **领域**：`records`（记录与录入加工、检索）、`assistant`（问答 agent）、`reminders`（提醒）、`notifications`（Web Push）、`identity`（登录）、`memory`（长期记忆与个人画像）、`evolution`（反馈、行为准则、进化日志与回滚、每日小结）。新增领域要在架构文档第 2 节和 import-linter 契约里登记。
 - **依赖方向**：adapters → app → domain，只能向内。domain 只依赖标准库；domain 和 app 不 import FastAPI、SQLAlchemy、Pydantic、openai、httpx 和 `platform`；领域之间不互相 import，跨领域调用时在本领域 app 中定义端口，由适配器调用对方用例（例如 assistant 的 `RecordSearch` 端口由 assistant 的适配器调用 records 的检索用例实现）。
 - **业务规则**写在领域对象的方法里（如提醒的状态流转、下一次触发时间）；用例只做编排；路由和仓储只做转换和调用。
 - **对象**：Pydantic 请求/响应模型（adapters/api）、命令/结果（app，frozen dataclass）、领域对象（domain）、ORM 模型（adapters/db）各自独立，转换只在适配器中进行。
@@ -98,7 +98,7 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 完整说明见 [docs/standards/2026-12-07-frontend-architecture.md](docs/standards/2026-12-07-frontend-architecture.md)，文中路径相对 `frontend/`。要点：
 
 - **分层**：按业务功能分模块。`src/app` 放路由、全局 Provider、布局和守卫；`src/features/<功能>/` 下分 `pages`/`components`（展示）、`hooks`（状态、数据获取、交互逻辑）、`api.ts`（接口调用和 DTO → 模型转换）、`model.ts`（前端模型）、`index.ts`（对外公开的内容）；`src/shared` 放通用 UI、统一请求层、错误码提示、工具函数和配置。
-- **功能**：`auth`（登录）、`capture`（记）、`chat`（问）、`reminders`（提醒）、`library`（库）、`settings`（我）。
+- **功能**：`auth`（登录）、`capture`（记）、`chat`（问）、`reminders`（提醒）、`library`（库）、`settings`（我）、`evolution`（画像、长期记忆、行为准则、进化日志与每日回顾）。
 - **依赖方向**：app → features → shared；shared 不 import features 和 app。功能内：组件 → Hook → `api.ts`，组件不直接调用 `api.ts` 或请求层。功能之间只能通过对方的 `index.ts` 引用。
 - **对象**：接口 DTO 只出现在 `api.ts` 中，类型由后端 OpenAPI 用 openapi-typescript 生成，不手写；组件只使用 `model.ts` 中的前端模型；表单值单独定义，提交时在 Hook 中转换为请求 DTO。
 - **接口调用**：只有 `shared/api/client.ts`（普通请求）和 `shared/api/stream.ts`（对话的 SSE 流）直接调用 `fetch`；client 负责基础地址、鉴权、超时，解开 `{code, message, data, requestId}`，`code !== 'OK'` 时抛出 `ApiError`，401 统一跳转登录；错误码到用户提示的映射在 `shared/api/errors.ts` 中维护；数据获取用 TanStack Query，查询键形如 `['records', 'list', params]`；分页参数为 `page`/`pageSize`。

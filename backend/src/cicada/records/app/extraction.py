@@ -153,7 +153,7 @@ class ContentExtractor:
         """
         try:
             match record.kind:
-                case RecordKind.TEXT:
+                case RecordKind.TEXT | RecordKind.INSIGHT:
                     return Extraction(record.raw_text, ContentSource.RAW)
                 case RecordKind.LINK:
                     return await self._link(record, final_attempt=final_attempt)

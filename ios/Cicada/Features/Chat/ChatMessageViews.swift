@@ -118,6 +118,10 @@ struct AssistantTurnView: View {
 
     @State private var copiedAnswer = false
     @State private var copyFeedbackCount = 0
+    @State private var feedbackValue: Int?
+    @State private var askingDislikeReason = false
+    @State private var dislikeReason = ""
+    @State private var isSubmittingFeedback = false
 
     private var isGenerating: Bool {
         turn.status == .streaming || turn.status == .running
@@ -243,6 +247,29 @@ struct AssistantTurnView: View {
                 }
                 .buttonStyle(.plain)
             }
+            if turn.status == .done, let turnId = turn.turnId, !turn.text.isEmpty {
+                Button {
+                    submitFeedback(turnId: turnId, value: 1, comment: nil)
+                } label: {
+                    Image(systemName: feedbackValue == 1 ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        .font(.caption)
+                        .foregroundStyle(feedbackValue == 1 ? ChatTheme.brandAccent : .secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(isSubmittingFeedback)
+                .accessibilityLabel("有帮助")
+
+                Button {
+                    askingDislikeReason = true
+                } label: {
+                    Image(systemName: feedbackValue == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        .font(.caption)
+                        .foregroundStyle(feedbackValue == -1 ? .red : .secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(isSubmittingFeedback)
+                .accessibilityLabel("不够好")
+            }
             if turn.status == .stopped {
                 Label("已停止生成", systemImage: "stop.circle")
                     .font(.caption)
@@ -251,6 +278,32 @@ struct AssistantTurnView: View {
             Spacer()
         }
         .padding(.top, 2)
+        .alert("说说哪里不够好（可选）", isPresented: $askingDislikeReason) {
+            TextField("例如：没引用我上周的记录", text: $dislikeReason)
+            Button("取消", role: .cancel) { dislikeReason = "" }
+            Button("提交反馈") {
+                if let turnId = turn.turnId {
+                    let note = dislikeReason.trimmingCharacters(in: .whitespacesAndNewlines)
+                    dislikeReason = ""
+                    submitFeedback(turnId: turnId, value: -1, comment: note.isEmpty ? nil : note)
+                }
+            }
+        }
+    }
+
+    private func submitFeedback(turnId: String, value: Int, comment: String?) {
+        guard !isSubmittingFeedback else { return }
+        isSubmittingFeedback = true
+        Task {
+            defer { isSubmittingFeedback = false }
+            try? await AppEnvironment.shared.evolution.submitFeedback(
+                targetType: "message",
+                targetId: turnId,
+                value: value,
+                comment: comment
+            )
+            feedbackValue = value
+        }
     }
 
     private func copyAnswer() {

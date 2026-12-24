@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { usePendingUploadCount } from '../../../shared/lib/usePendingUploadCount';
 import { Button } from '../../../shared/ui/Button';
 import { PageHeader } from '../../../shared/ui/PageHeader';
@@ -18,6 +19,43 @@ export function SettingsPage() {
     <>
       <PageHeader title="我" />
       <div className="flex flex-col gap-6 px-4 py-4">
+        <section aria-labelledby="evolution-heading" className="flex flex-col gap-2">
+          <h2 id="evolution-heading" className="text-sm font-semibold text-muted">
+            理解与进化
+          </h2>
+          <div className="grid grid-cols-2 gap-2">
+            <Link
+              to="/settings/profile"
+              className="rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-medium hover:bg-surface-2"
+            >
+              我的画像
+            </Link>
+            <Link
+              to="/settings/memories"
+              className="rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-medium hover:bg-surface-2"
+            >
+              长期记忆
+            </Link>
+            <Link
+              to="/settings/guidelines"
+              className="rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-medium hover:bg-surface-2"
+            >
+              行为准则
+            </Link>
+            <Link
+              to="/settings/evolutions"
+              className="rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-medium hover:bg-surface-2"
+            >
+              进化日志
+            </Link>
+            <Link
+              to="/settings/reflections"
+              className="col-span-2 rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-medium hover:bg-surface-2"
+            >
+              每日回顾与推送设置
+            </Link>
+          </div>
+        </section>
         <section aria-labelledby="push-heading" className="flex flex-col gap-2">
           <h2 id="push-heading" className="text-sm font-semibold text-muted">
             推送通知

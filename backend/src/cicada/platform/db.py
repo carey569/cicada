@@ -6,6 +6,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Self
+from weakref import WeakKeyDictionary
 
 from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import (
@@ -16,8 +17,23 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from cicada.platform.events import SqlEventLog
+from cicada.platform.clock import Clock
+from cicada.platform.events import EventTriggerRegistry, SqlEventLog
 from cicada.platform.jobs import SqlJobQueue
+
+_SESSION_EVENT_TRIGGERS: WeakKeyDictionary[
+    async_sessionmaker[AsyncSession], tuple[EventTriggerRegistry, Clock]
+] = WeakKeyDictionary()
+
+
+def bind_event_triggers(
+    session_factory: async_sessionmaker[AsyncSession],
+    triggers: EventTriggerRegistry,
+    clock: Clock,
+) -> None:
+    """把事件触发器注册表绑定到某个 session_factory，供所有 UoW 的 ``uow.events`` 自动使用。"""
+    _SESSION_EVENT_TRIGGERS[session_factory] = (triggers, clock)
+
 
 NAMING_CONVENTION = {
     "ix": "%(table_name)s_%(column_0_N_name)s_idx",
@@ -93,7 +109,9 @@ class SqlAlchemyUnitOfWork:
     async def __aenter__(self) -> Self:
         """开始事务并创建仓储。"""
         self.session = self._session_factory()
-        self.events = SqlEventLog(self.session)
+        binding = _SESSION_EVENT_TRIGGERS.get(self._session_factory)
+        triggers, clock = binding if binding is not None else (None, None)
+        self.events = SqlEventLog(self.session, triggers=triggers, clock=clock)
         self.jobs = SqlJobQueue(self.session)
         self._bind_repositories(self.session)
         return self
