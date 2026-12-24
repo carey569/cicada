@@ -94,6 +94,17 @@ public final class APIClient: Sendable {
         return (data, response)
     }
 
+    /// 从磁盘文件流式上传请求体并解开统一响应体，不把大文件读进内存（分享扩展等场景用）。
+    public func upload<Response: Decodable>(
+        _ request: APIRequest,
+        fromFile fileURL: URL,
+        as type: Response.Type = Response.self
+    ) async throws -> Response {
+        let (urlRequest, credential) = try await urlRequest(for: request)
+        let (data, response) = try await performUpload(urlRequest, fromFile: fileURL)
+        return try decode(type, data: data, response: response, sentWith: credential)
+    }
+
     // MARK: - 给后台 URLSession 用
 
     /// 生成完整的 `URLRequest`（地址、令牌、CSRF、幂等键、超时、缓存策略），以及所用的凭据。
@@ -218,6 +229,24 @@ public final class APIClient: Sendable {
             if !(converted is CancellationError) {
                 logger.notice(
                     "\(request.httpMethod ?? "", privacy: .public) \(request.url?.path() ?? "", privacy: .public) 没连上：\(String(describing: error), privacy: .public)"
+                )
+            }
+            throw converted
+        }
+        guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse(status: 0) }
+        return (data, http)
+    }
+
+    private func performUpload(_ request: URLRequest, fromFile fileURL: URL) async throws -> (Data, HTTPURLResponse) {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.upload(for: request, fromFile: fileURL)
+        } catch {
+            let converted = Self.transportError(error)
+            if !(converted is CancellationError) {
+                logger.notice(
+                    "\(request.httpMethod ?? "", privacy: .public) \(request.url?.path() ?? "", privacy: .public) 上传没连上：\(String(describing: error), privacy: .public)"
                 )
             }
             throw converted

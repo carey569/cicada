@@ -11,7 +11,8 @@ Cicada 的 iPhone 原生 App：记、问、提醒、库、我，以及在 Wi-Fi 
 | `project.yml` | XcodeGen 工程定义；生成的 `Cicada.xcodeproj` 不提交 |
 | `Config/` | 构建配置；`Local.xcconfig`（不提交）放本机的开发者团队和 bundle id 前缀 |
 | `CicadaKit/` | Swift Package，依赖只能向内：`CicadaDomain`（领域模型和规则：记录、对话与引用解析、提醒、农历与重复规则、设备、用量、中文日期写法、同步项状态机）→ `CicadaApplication`（用例和端口：会话、记录、对话、提醒、设备、用量、`SyncEngine`；`APIError`）→ `CicadaAdapters`（HTTP 客户端、SSE 解析、接口 DTO、错误码提示、SQLite 队列、上传请求）。每层按功能分子目录：`Core/`、`Session/`、`Records/`、`Chat/`、`Reminders/`、`Settings/`、`Sync/` |
-| `Cicada/` | App：组合根 `AppEnvironment.swift`；`App/`（根视图、标签页、登录状态 `SessionStore`、功能的生命周期钩子 `AppFeature`）；`Adapters/`（PhotoKit、后台上传、网络、钥匙串、后台任务、图片加载 `ImageLoader`）；`Shared/`（共用的视图）；`Features/`（登录、记、问、提醒、库、我、相册同步） |
+| `Cicada/` | App：组合根 `AppEnvironment.swift`；`App/`（根视图、侧边抽屉导航、登录状态 `SessionStore`、功能的生命周期钩子 `AppFeature`）；`Adapters/`（PhotoKit、后台上传、网络、后台任务、图片加载 `ImageLoader`）；`Shared/`（共用的视图与主题）；`Features/`（登录、记、问、提醒、库、我、相册同步） |
+| `CicadaShare/` | iOS 分享扩展（`com.apple.share-services`）：通过共享钥匙串访问组复用主 App 登录态，支持从其它 App 直接分享网页链接、文字、图片（可选原图）和文档/音频 |
 
 ### 加一个功能
 
@@ -33,8 +34,8 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 | 生成工程 | `xcodegen generate`（改了 `project.yml` 或增删文件后重新生成） |
 | 单元测试 | `cd CicadaKit && swift test`（在 macOS 上跑，不需要模拟器） |
 | 编译检查 | `xcodebuild -project Cicada.xcodeproj -scheme Cicada -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`，要求零警告 |
-| 格式化 | `xcrun swift-format format -i -r CicadaKit Cicada` |
-| 格式检查 | `xcrun swift-format lint --strict -r CicadaKit Cicada`（规则在 `.swift-format`） |
+| 格式化 | `xcrun swift-format format -i -r CicadaKit Cicada CicadaShare` |
+| 格式检查 | `xcrun swift-format lint --strict -r CicadaKit Cicada CicadaShare`（规则在 `.swift-format`） |
 
 ## 装到 iPhone（免费 Apple ID）
 

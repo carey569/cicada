@@ -26,9 +26,11 @@ targets:
       - path: Cicada
         excludes:
           - "Support/Info.plist"
+          - "Support/Cicada.entitlements"
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Cicada/Support/Cicada.entitlements
         INFOPLIST_FILE: Cicada/Support/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         PRODUCT_NAME: Cicada
@@ -37,6 +39,7 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     dependencies:
+      - target: CicadaShare
       - package: CicadaKit
         product: CicadaDomain
       - package: CicadaKit
@@ -45,3 +48,32 @@ targets:
         product: CicadaAdapters
     scheme:
       gatherCoverageData: false
+  CicadaShare:
+    type: app-extension
+    platform: iOS
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    sources:
+      - path: CicadaShare
+        excludes:
+          - "Support/Info.plist"
+          - "Support/CicadaShare.entitlements"
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: CicadaShare/Support/CicadaShare.entitlements
+        INFOPLIST_FILE: CicadaShare/Support/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_NAME: CicadaShare
+        PRODUCT_BUNDLE_IDENTIFIER: $(CICADA_BUNDLE_ID_PREFIX).sync.share
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - package: CicadaKit
+        product: CicadaDomain
+      - package: CicadaKit
+        product: CicadaApplication
+      - package: CicadaKit
+        product: CicadaAdapters

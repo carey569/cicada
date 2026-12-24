@@ -58,8 +58,8 @@ cicada 的项目约定，供所有 AI 编码助手（Claude Code、Codex、Curso
 | 用途 | 命令 |
 |---|---|
 | 生成工程 | `xcodegen generate`（`.xcodeproj` 不提交；增删文件、改 `project.yml` 后重新生成） |
-| 格式化 | `xcrun swift-format format -i -r CicadaKit Cicada` |
-| 格式检查 | `xcrun swift-format lint --strict -r CicadaKit Cicada` |
+| 格式化 | `xcrun swift-format format -i -r CicadaKit Cicada CicadaShare` |
+| 格式检查 | `xcrun swift-format lint --strict -r CicadaKit Cicada CicadaShare` |
 | 测试 | `cd CicadaKit && swift test`（在 macOS 上跑，不需要模拟器） |
 | 编译检查 | `xcodebuild -project Cicada.xcodeproj -scheme Cicada -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`，要求零警告 |
 | 装到手机 | 见 `ios/README.md`（签名信息放不提交的 `Config/Local.xcconfig`；免费签名 7 天后要重新安装） |
