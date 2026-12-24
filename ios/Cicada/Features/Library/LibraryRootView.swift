@@ -3,11 +3,9 @@ import SwiftUI
 
 /// 「库」的根视图：全部记录，可以搜索（关键词 + 语义）、按类型、标签、时间筛选；入口「相册」。
 struct LibraryRootView: View {
-    @State private var model = LibraryListModel()
-
     var body: some View {
         NavigationStack {
-            LibraryListScreen(model: model)
+            LibraryListScreen(model: LibraryFeature.shared.list)
                 .navigationDestination(for: RecordRoute.self) { RecordDetailView(recordId: $0.recordId) }
                 .navigationDestination(for: AlbumRoute.self) { AlbumDetailView(albumId: $0.albumId) }
                 .navigationDestination(for: AlbumListRoute.self) { _ in AlbumListView() }
@@ -27,8 +25,12 @@ struct LibraryListScreen: View {
 
     var body: some View {
         content
+            .drawerEdgeSwipe()
             .navigationTitle("库")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    DrawerMenuButton()
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: AlbumListRoute()) {
                         Label("相册", systemImage: "photo.on.rectangle.angled")
@@ -105,7 +107,9 @@ struct LibraryListScreen: View {
                 LibraryLoadMoreRow(pager: model.pager)
             }
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.pager.reload() }
         .overlay {
             if model.items.isEmpty {

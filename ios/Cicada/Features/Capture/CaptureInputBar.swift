@@ -6,16 +6,17 @@ import UIKit
 /// 「记」的输入栏：附件（照片、文件）、拍照、文字框、录音 / 保存。录音时换成录音条。
 struct CaptureInputBar: View {
     let feature: CaptureFeature
+    let isFocused: FocusState<Bool>.Binding
     /// 草稿：每次改动都存在本机，App 被结束也不丢字。
     @AppStorage("capture.draft") private var text = ""
     @Environment(\.timeZone) private var timeZone
-    @FocusState private var focused: Bool
     @State private var showsPhotos = false
     @State private var showsFiles = false
     @State private var showsCamera = false
     /// 刚拍的照片：等相机关掉后再交给「保存附件」，免得两个弹出界面撞在一起。
     @State private var cameraPhoto: UIImage?
     @State private var photoSelection: [PhotosPickerItem] = []
+    @State private var sendHapticCount = 0
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -23,22 +24,35 @@ struct CaptureInputBar: View {
         VStack(alignment: .leading, spacing: 6) {
             if CaptureLink.isSingleLink(text) {
                 Label("将保存为链接", systemImage: "link")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.accent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: .capsule)
+                    .overlay(Capsule().strokeBorder(AppTheme.accent.opacity(0.25), lineWidth: 0.6))
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            if feature.recorder.isActive {
-                RecordingBar(recorder: feature.recorder) {
-                    feature.finishRecording()
-                } onCancel: {
-                    feature.recorder.cancel()
+            Group {
+                if feature.recorder.isActive {
+                    RecordingBar(recorder: feature.recorder) {
+                        sendHapticCount += 1
+                        feature.finishRecording()
+                    } onCancel: {
+                        feature.recorder.cancel()
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                } else {
+                    inputRow
                 }
-            } else {
-                inputRow
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .animation(.snappy(duration: 0.22), value: feature.recorder.isActive)
+        .animation(.snappy(duration: 0.2), value: CaptureLink.isSingleLink(text))
+        .animation(.snappy(duration: 0.2), value: isFocused.wrappedValue)
+        .sensoryFeedback(.impact(weight: .light), trigger: sendHapticCount)
         .photosPicker(
             isPresented: $showsPhotos,
             selection: $photoSelection,
@@ -70,50 +84,94 @@ struct CaptureInputBar: View {
     }
 
     private var inputRow: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        let focused = isFocused.wrappedValue
+        return HStack(alignment: .bottom, spacing: 6) {
+            if focused {
+                Button {
+                    isFocused.wrappedValue = false
+                    AppTheme.dismissKeyboard()
+                } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 36)
+                }
+                .accessibilityLabel("收起键盘")
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+
             Menu {
-                Button("照片", systemImage: "photo.on.rectangle") { showsPhotos = true }
-                Button("文件", systemImage: "folder") { showsFiles = true }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("拍照", systemImage: "camera") {
+                        isFocused.wrappedValue = false
+                        showsCamera = true
+                    }
+                }
+                Button("照片", systemImage: "photo.on.rectangle") {
+                    isFocused.wrappedValue = false
+                    showsPhotos = true
+                }
+                Button("文件", systemImage: "folder") {
+                    isFocused.wrappedValue = false
+                    showsFiles = true
+                }
             } label: {
                 Image(systemName: "plus.circle.fill")
-                    .font(.title2)
-                    .frame(minWidth: 32, minHeight: 36)
+                    .font(.system(size: 25))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 36)
             }
             .accessibilityLabel("添加照片或文件")
-            Button {
-                showsCamera = true
-            } label: {
-                Image(systemName: "camera")
-                    .font(.title3)
-                    .frame(minWidth: 32, minHeight: 36)
-            }
-            .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-            .accessibilityLabel("拍照")
-            TextField("想到什么，写下来…", text: $text, axis: .vertical)
-                .lineLimit(1...6)
-                .focused($focused)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.fill.tertiary, in: .rect(cornerRadius: 18))
-            if trimmed.isEmpty {
+
+            if !focused {
                 Button {
-                    focused = false
-                    Task { await feature.recorder.start() }
+                    showsCamera = true
                 } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.title3)
-                        .frame(minWidth: 32, minHeight: 36)
+                    Image(systemName: "camera")
+                        .font(.system(size: 19))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 36)
                 }
-                .accessibilityLabel("录音")
-            } else {
-                Button(action: save) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.title)
-                        .frame(minWidth: 32, minHeight: 36)
-                }
-                .accessibilityLabel("保存")
+                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                .accessibilityLabel("拍照")
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
+
+            TextField("想到什么，写下来…", text: $text, axis: .vertical)
+                .lineLimit(1...5)
+                .focused(isFocused)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
+
+            Button {
+                if trimmed.isEmpty {
+                    isFocused.wrappedValue = false
+                    AppTheme.dismissKeyboard()
+                    Task { await feature.recorder.start() }
+                } else {
+                    sendHapticCount += 1
+                    save()
+                }
+            } label: {
+                Image(systemName: trimmed.isEmpty ? "mic.circle.fill" : "arrow.up.circle.fill")
+                    .font(.system(size: 32))
+                    .foregroundStyle(AppTheme.accent)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 34, height: 36)
+            }
+            .accessibilityLabel(trimmed.isEmpty ? "录音" : "保存")
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(
+                    focused ? AppTheme.accent.opacity(0.5) : Color(.separator).opacity(0.35),
+                    lineWidth: focused ? 1.1 : 0.6
+                )
+        )
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 3)
     }
 
     private func save() {
@@ -183,24 +241,33 @@ private struct RecordingBar: View {
     var body: some View {
         let preparing = recorder.state == .preparing
         HStack(spacing: 12) {
-            Image(systemName: "record.circle")
+            Image(systemName: "record.circle.fill")
                 .foregroundStyle(.red)
                 .symbolEffect(.pulse, isActive: !preparing)
             if preparing {
                 Text("准备录音…")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
                 Text(RecordingLimits.clock(recorder.elapsed))
-                    .font(.body.monospacedDigit())
+                    .font(.body.monospacedDigit().weight(.medium))
                     .accessibilityLabel("录音时长 \(RecordingLimits.clock(recorder.elapsed))")
             }
             Spacer()
             Button("取消", role: .cancel, action: onCancel)
                 .buttonStyle(.bordered)
+                .controlSize(.small)
             Button("完成", action: onDone)
                 .buttonStyle(.borderedProminent)
+                .controlSize(.small)
                 .disabled(preparing)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.red.opacity(0.08), in: .capsule)
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.red.opacity(0.25), lineWidth: 0.8)
+        )
     }
 }

@@ -49,14 +49,23 @@ struct ChatTextParsingTests {
         )
     }
 
-    @Test("Markdown 块级拆分：标题、代码块、列表、引用与段落")
+    @Test("Markdown 块级拆分：标题、代码块、表格、分隔线、多级列表、多行引用与段落")
     func markdownBlocks() {
         let md = """
             ## 总结
 
             - 第一条
+              - 子条目
             1. 编号项
-            > 引用一段
+            > 引用第一行
+            > 引用第二行
+
+            ---
+
+            | 方案 | 优点 |
+            | --- | --- |
+            | A | 快 |
+            | B | 稳 |
 
             ```swift
             let x = 1
@@ -68,9 +77,12 @@ struct ChatTextParsingTests {
         #expect(
             blocks == [
                 .heading(level: 2, text: "总结"),
-                .bullet(text: "第一条"),
-                .numbered(prefix: "1.", text: "编号项"),
-                .quote(text: "引用一段"),
+                .bullet(level: 0, text: "第一条"),
+                .bullet(level: 1, text: "子条目"),
+                .numbered(level: 0, prefix: "1.", text: "编号项"),
+                .quote(text: "引用第一行\n引用第二行"),
+                .divider,
+                .table(headers: ["方案", "优点"], rows: [["A", "快"], ["B", "稳"]]),
                 .codeBlock(language: "swift", code: "let x = 1"),
                 .paragraph(text: "普通段落"),
             ]

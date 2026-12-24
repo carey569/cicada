@@ -92,7 +92,9 @@ final class RemindersFeature: AppFeature {
     }
 
     func sessionDidStart(_ credential: Credential) async {
-        await notifications.sync(askingPermission: true)
+        async let notificationSync: Void = notifications.sync(askingPermission: true)
+        async let listLoad: Void = list.loadIfNeeded()
+        _ = await (notificationSync, listLoad)
     }
 
     func sessionDidEnd(_ reason: SessionEndReason) async {

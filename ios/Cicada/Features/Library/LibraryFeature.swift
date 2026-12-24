@@ -1,10 +1,13 @@
 import CicadaApplication
 import Foundation
 
-/// 「库」的生命周期钩子：启动时、退出登录时清掉下载到本机的原文件（录音、原图、PDF 等）。
+/// 「库」的生命周期钩子：持有列表状态（切换侧边抽屉时保留筛选和结果），启动和退出时清掉本机临时文件。
 @MainActor
 final class LibraryFeature: AppFeature {
     static let shared = LibraryFeature()
+
+    /// 列表状态（跨分区切换不丢失搜索和筛选）。
+    private(set) var list = LibraryListModel()
 
     private init() {}
 
@@ -14,5 +17,6 @@ final class LibraryFeature: AppFeature {
 
     func sessionDidEnd(_ reason: SessionEndReason) async {
         LibraryFileStore.shared.removeAll()
+        list = LibraryListModel()
     }
 }

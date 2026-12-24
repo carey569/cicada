@@ -22,12 +22,35 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    VStack(spacing: 10) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(AppTheme.brandFill.gradient)
+                                .frame(width: 64, height: 64)
+                                .shadow(color: AppTheme.brandFill.opacity(0.25), radius: 10, y: 4)
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 28, weight: .medium))
+                                .foregroundStyle(.white)
+                        }
+                        Text("Cicada")
+                            .font(.title2.bold())
+                        Text("随手记录、随时问答、到点提醒")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .listRowBackground(Color.clear)
+                }
+
                 if session.endReason == .expired {
                     Section {
-                        Label("登录已失效，请重新登录", systemImage: "exclamationmark.triangle")
+                        Label("登录已失效，请重新登录", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
                 }
+
                 Section {
                     TextField("服务器地址", text: $server)
                         .keyboardType(.URL)
@@ -43,28 +66,38 @@ struct LoginView: View {
                         .submitLabel(.go)
                         .onSubmit(signIn)
                 } footer: {
-                    Text("用网页版 Cicada 的登录密码登录。这台手机会以「\(UIDevice.current.name)」出现在网页「我」页的设备列表里，可以随时撤销。")
+                    Text("用网页版 Cicada 的登录密码登录。这台手机会以「\(UIDevice.current.name)」出现在设备列表里，随时可以撤销。")
                 }
+
                 if let errorMessage {
                     Section {
-                        Text(errorMessage)
+                        Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                            .font(.subheadline)
                             .foregroundStyle(.red)
                     }
                 }
+
                 Section {
                     Button(action: signIn) {
-                        HStack {
-                            Text("登录")
+                        HStack(spacing: 8) {
+                            Spacer()
                             if isSigningIn {
-                                Spacer()
                                 ProgressView()
+                                    .tint(.white)
                             }
+                            Text(isSigningIn ? "登录中…" : "登录")
+                                .fontWeight(.semibold)
+                            Spacer()
                         }
+                        .padding(.vertical, 4)
                     }
+                    .buttonStyle(.borderedProminent)
                     .disabled(!canSubmit)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
             }
-            .navigationTitle("登录 Cicada")
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if let last = session.lastServer, server == AppEnvironment.defaultServer { server = last }
                 focus = .password

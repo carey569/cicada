@@ -26,9 +26,12 @@ struct PendingCaptureRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "icloud.and.arrow.up")
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
+            AppIconBadge(
+                systemName: "icloud.and.arrow.up",
+                color: item.status == .failed ? .red : AppTheme.accent,
+                size: 36,
+                cornerRadius: 9
+            )
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(DisplayDate.time(item.capturedAt, in: timeZone))
@@ -90,23 +93,30 @@ struct CaptureRecordRow: View {
             NavigationLink(value: RecordRoute(recordId: record.id)) {
                 HStack(alignment: .top, spacing: 12) {
                     leading
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(DisplayDate.time(record.capturedAt, in: timeZone))
+                                .monospacedDigit()
+                            Text("·")
                             Text(record.kind.label)
                         }
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         Text(record.displayTitle)
+                            .font(.body)
                             .lineLimit(2)
                         if record.isProcessing {
-                            Text("处理中…")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: 5) {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                Text("处理中…")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         }
                         if record.status == .failed {
                             Text(CaptureMessages.failureText(record.failure))
-                                .font(.footnote)
+                                .font(.caption)
                                 .foregroundStyle(.red)
                         }
                     }
@@ -117,7 +127,7 @@ struct CaptureRecordRow: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(timeline.retrying.contains(record.id))
-                    .padding(.leading, 36)
+                    .padding(.leading, 48)
             }
             ForEach(record.reminders) { reminder in
                 DetectedReminderCard(reminder: reminder, timeline: timeline, timeZone: timeZone)
@@ -126,23 +136,28 @@ struct CaptureRecordRow: View {
                 ReminderSuggestionCard(suggestion: suggestion, record: record, timeline: timeline, timeZone: timeZone)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder
     private var leading: some View {
         if record.status == .failed {
-            Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(.red)
-                .frame(width: 24)
+            AppIconBadge(systemName: "exclamationmark.triangle.fill", color: .red, size: 36, cornerRadius: 9)
         } else if record.kind == .image, let thumbnail = record.file?.thumbnailPath {
             RemoteImage(thumbnail)
                 .frame(width: 44, height: 44)
-                .clipShape(.rect(cornerRadius: 6))
+                .clipShape(.rect(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color(.separator).opacity(0.3), lineWidth: 0.5)
+                )
         } else {
-            Image(systemName: record.kind.symbolName)
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
+            AppIconBadge(
+                systemName: record.kind.symbolName,
+                color: AppTheme.color(for: record.kind),
+                size: 36,
+                cornerRadius: 9
+            )
         }
     }
 }
@@ -177,7 +192,7 @@ struct DetectedReminderCard: View {
         }
         .padding(10)
         .background(.fill.tertiary, in: .rect(cornerRadius: 10))
-        .padding(.leading, 36)
+        .padding(.leading, 48)
     }
 }
 
@@ -208,7 +223,7 @@ struct ReminderSuggestionCard: View {
         }
         .padding(10)
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.4), style: .init(dash: [4, 3])))
-        .padding(.leading, 36)
+        .padding(.leading, 48)
     }
 }
 

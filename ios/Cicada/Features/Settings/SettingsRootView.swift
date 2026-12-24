@@ -28,8 +28,15 @@ struct SettingsRootView: View {
                 dataSection
                 SigningSection(reminder: SettingsFeature.shared.signing)
                 versionSection
+                signOutSection
             }
+            .drawerEdgeSwipe()
             .navigationTitle("我")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    DrawerMenuButton()
+                }
+            }
             .task { await refresh() }
             .refreshable { await refresh() }
             .errorAlert($devices.message)
@@ -56,27 +63,19 @@ struct SettingsRootView: View {
     // MARK: - 账号
 
     private var accountSection: some View {
-        Section("账号") {
+        Section {
             if let credential = session.credential {
-                LabeledContent("服务器", value: credential.server.host() ?? credential.server.absoluteString)
-                LabeledContent("设备名", value: credential.deviceName)
-            }
-            Button(role: .destructive) {
-                confirmingSignOut = true
-            } label: {
-                HStack {
-                    Text("退出登录")
-                    if isSigningOut {
-                        Spacer()
-                        ProgressView()
+                HStack(spacing: 14) {
+                    AppIconBadge(systemName: "sparkles", color: AppTheme.accent, size: 46, cornerRadius: 12)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(credential.deviceName)
+                            .font(.headline)
+                        Text(credential.server.host() ?? credential.server.absoluteString)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
-            }
-            .disabled(isSigningOut)
-            .confirmationDialog("退出登录？", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-                Button("退出登录", role: .destructive) { signOut() }
-            } message: {
-                Text("相册同步会停止。这台手机会从网页「我」页的设备列表里移除，下次要重新输入密码登录。")
+                .padding(.vertical, 4)
             }
         }
     }
@@ -88,9 +87,12 @@ struct SettingsRootView: View {
             NavigationLink {
                 SyncSettingsView(model: sync)
             } label: {
-                LabeledContent("相册同步") {
-                    if let snapshot = sync.snapshot {
-                        Text(SyncViewModel.describe(snapshot.phase))
+                HStack(spacing: 12) {
+                    AppIconBadge(systemName: "photo.stack.fill", color: .teal, size: 30, cornerRadius: 7)
+                    LabeledContent("相册同步") {
+                        if let snapshot = sync.snapshot {
+                            Text(SyncViewModel.describe(snapshot.phase))
+                        }
                     }
                 }
             }
@@ -103,8 +105,19 @@ struct SettingsRootView: View {
 
     private var dataSection: some View {
         Section {
-            LabeledContent("本机待上传", value: "\(CaptureFeature.shared.pendingCount) 条")
-            Button("导出全部数据") { showingExport = true }
+            HStack(spacing: 12) {
+                AppIconBadge(systemName: "icloud.and.arrow.up", color: AppTheme.accent, size: 30, cornerRadius: 7)
+                LabeledContent("本机待上传", value: "\(CaptureFeature.shared.pendingCount) 条")
+            }
+            Button {
+                showingExport = true
+            } label: {
+                HStack(spacing: 12) {
+                    AppIconBadge(systemName: "square.and.arrow.up", color: .blue, size: 30, cornerRadius: 7)
+                    Text("导出全部数据")
+                        .foregroundStyle(.primary)
+                }
+            }
         } header: {
             Text("数据")
         } footer: {
@@ -112,11 +125,35 @@ struct SettingsRootView: View {
         }
     }
 
-    // MARK: - 版本
+    // MARK: - 版本与退出
 
     private var versionSection: some View {
         Section {
             LabeledContent("版本", value: Self.version)
+        }
+    }
+
+    private var signOutSection: some View {
+        Section {
+            Button(role: .destructive) {
+                confirmingSignOut = true
+            } label: {
+                HStack {
+                    Spacer()
+                    if isSigningOut {
+                        ProgressView()
+                    } else {
+                        Text("退出登录")
+                    }
+                    Spacer()
+                }
+            }
+            .disabled(isSigningOut)
+            .confirmationDialog("退出登录？", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+                Button("退出登录", role: .destructive) { signOut() }
+            } message: {
+                Text("相册同步会停止。这台手机会从网页「我」页的设备列表里移除，下次要重新输入密码登录。")
+            }
         }
     }
 

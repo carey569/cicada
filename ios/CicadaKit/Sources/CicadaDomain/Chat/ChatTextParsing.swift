@@ -27,8 +27,10 @@ public enum CitationSegment: Sendable, Equatable {
 public enum MarkdownBlock: Sendable, Equatable {
     case heading(level: Int, text: String)
     case codeBlock(language: String?, code: String)
-    case bullet(text: String)
-    case numbered(prefix: String, text: String)
+    case table(headers: [String], rows: [[String]])
+    case divider
+    case bullet(level: Int, text: String)
+    case numbered(level: Int, prefix: String, text: String)
     case quote(text: String)
     case paragraph(text: String)
 }
@@ -196,14 +198,16 @@ public enum ChatTextParsing {
 
     // MARK: - Markdown 块级拆分
 
-    /// 把 Markdown 文本拆成标题、代码块、列表、引用和段落，方便原生排版。
+    /// 把 Markdown 文本拆成标题、代码块、表格、分隔线、列表、引用和段落，方便原生排版。
     public static func parseMarkdownBlocks(_ markdown: String) -> [MarkdownBlock] {
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").split(
             separator: "\n",
             omittingEmptySubsequences: false
-        )
+        ).map(String.init)
+
         var blocks: [MarkdownBlock] = []
         var paragraphLines: [String] = []
+        var quoteLines: [String] = []
         var inCodeBlock = false
         var codeFence = ""
         var codeLanguage: String?
@@ -218,8 +222,18 @@ public enum ChatTextParsing {
             paragraphLines = []
         }
 
-        for rawLine in lines {
-            let line = String(rawLine)
+        func flushQuote() {
+            guard !quoteLines.isEmpty else { return }
+            let joined = quoteLines.joined(separator: "\n").trimmingCharacters(in: .newlines)
+            if !joined.isEmpty {
+                blocks.append(.quote(text: joined))
+            }
+            quoteLines = []
+        }
+
+        var idx = 0
+        while idx < lines.count {
+            let line = lines[idx]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             if inCodeBlock {
@@ -232,57 +246,104 @@ public enum ChatTextParsing {
                 } else {
                     codeLines.append(line)
                 }
+                idx += 1
                 continue
             }
 
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                 flushParagraph()
+                flushQuote()
                 let marker = trimmed.hasPrefix("```") ? "```" : "~~~"
                 inCodeBlock = true
                 codeFence = marker
                 let lang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
                 codeLanguage = lang.isEmpty ? nil : lang
                 codeLines = []
+                idx += 1
                 continue
             }
 
             if trimmed.isEmpty {
                 flushParagraph()
+                flushQuote()
+                idx += 1
+                continue
+            }
+
+            // 连续引用行合并为一个引用块
+            if trimmed.hasPrefix("> ") || trimmed == ">" {
+                flushParagraph()
+                let body = trimmed == ">" ? "" : String(trimmed.dropFirst(2))
+                quoteLines.append(body)
+                idx += 1
+                continue
+            } else {
+                flushQuote()
+            }
+
+            // 分隔线（--- / *** / ___）
+            if isHorizontalRule(trimmed) {
+                flushParagraph()
+                blocks.append(.divider)
+                idx += 1
+                continue
+            }
+
+            // Markdown 表格（表头行 + 分隔行 + 数据行）
+            if idx + 1 < lines.count,
+                let headers = parseTableRow(trimmed),
+                isTableSeparator(lines[idx + 1].trimmingCharacters(in: .whitespaces), expectedColumns: headers.count)
+            {
+                flushParagraph()
+                var rows: [[String]] = []
+                var rowIndex = idx + 2
+                while rowIndex < lines.count {
+                    let candidate = lines[rowIndex].trimmingCharacters(in: .whitespaces)
+                    guard !candidate.isEmpty, let cells = parseTableRow(candidate) else { break }
+                    let normalized: [String]
+                    if cells.count < headers.count {
+                        normalized = cells + Array(repeating: "", count: headers.count - cells.count)
+                    } else {
+                        normalized = Array(cells.prefix(headers.count))
+                    }
+                    rows.append(normalized)
+                    rowIndex += 1
+                }
+                blocks.append(.table(headers: headers, rows: rows))
+                idx = rowIndex
                 continue
             }
 
             if let heading = parseHeading(trimmed) {
                 flushParagraph()
                 blocks.append(.heading(level: heading.level, text: heading.text))
+                idx += 1
                 continue
             }
 
-            if trimmed.hasPrefix("> ") || trimmed == ">" {
+            if let bullet = parseBullet(line) {
                 flushParagraph()
-                let body = trimmed == ">" ? "" : String(trimmed.dropFirst(2))
-                blocks.append(.quote(text: body))
+                blocks.append(.bullet(level: bullet.level, text: bullet.text))
+                idx += 1
                 continue
             }
 
-            if let bullet = parseBullet(trimmed) {
+            if let numbered = parseNumbered(line) {
                 flushParagraph()
-                blocks.append(.bullet(text: bullet))
-                continue
-            }
-
-            if let numbered = parseNumbered(trimmed) {
-                flushParagraph()
-                blocks.append(.numbered(prefix: numbered.prefix, text: numbered.text))
+                blocks.append(.numbered(level: numbered.level, prefix: numbered.prefix, text: numbered.text))
+                idx += 1
                 continue
             }
 
             paragraphLines.append(line)
+            idx += 1
         }
 
         if inCodeBlock {
             blocks.append(.codeBlock(language: codeLanguage, code: codeLines.joined(separator: "\n")))
         } else {
             flushParagraph()
+            flushQuote()
         }
         return blocks
     }
@@ -347,23 +408,67 @@ public enum ChatTextParsing {
         return text.isEmpty ? nil : (level, text)
     }
 
-    private static func parseBullet(_ line: String) -> String? {
-        for prefix in ["- ", "* ", "+ "] where line.hasPrefix(prefix) {
-            return String(line.dropFirst(prefix.count))
+    private static func isHorizontalRule(_ trimmed: String) -> Bool {
+        let stripped = trimmed.replacingOccurrences(of: " ", with: "")
+        guard stripped.count >= 3 else { return false }
+        return stripped.allSatisfy { $0 == "-" } || stripped.allSatisfy { $0 == "*" }
+            || stripped.allSatisfy { $0 == "_" }
+    }
+
+    private static func parseTableRow(_ trimmed: String) -> [String]? {
+        guard trimmed.contains("|") else { return nil }
+        var body = trimmed
+        if body.hasPrefix("|") { body.removeFirst() }
+        if body.hasSuffix("|") { body.removeLast() }
+        let cells = body.split(separator: "|", omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        return cells.count >= 2 ? cells : nil
+    }
+
+    private static func isTableSeparator(_ trimmed: String, expectedColumns: Int) -> Bool {
+        guard let cells = parseTableRow(trimmed), cells.count == expectedColumns else { return false }
+        return cells.allSatisfy { cell in
+            let cleaned = cell.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+            return cleaned.count >= 3 && cleaned.allSatisfy { $0 == "-" }
+        }
+    }
+
+    private static func indentLevel(of line: String) -> (level: Int, trimmed: String) {
+        var spaces = 0
+        var index = line.startIndex
+        while index < line.endIndex {
+            if line[index] == " " {
+                spaces += 1
+            } else if line[index] == "\t" {
+                spaces += 2
+            } else {
+                break
+            }
+            index = line.index(after: index)
+        }
+        return (min(spaces / 2, 3), String(line[index...]))
+    }
+
+    private static func parseBullet(_ line: String) -> (level: Int, text: String)? {
+        let (level, trimmed) = indentLevel(of: line)
+        for prefix in ["- ", "* ", "+ "] where trimmed.hasPrefix(prefix) {
+            return (level, String(trimmed.dropFirst(prefix.count)))
         }
         return nil
     }
 
-    private static func parseNumbered(_ line: String) -> (prefix: String, text: String)? {
-        var index = line.startIndex
-        while index < line.endIndex, line[index].isASCII, line[index].isNumber {
-            index = line.index(after: index)
+    private static func parseNumbered(_ line: String) -> (level: Int, prefix: String, text: String)? {
+        let (level, trimmed) = indentLevel(of: line)
+        var index = trimmed.startIndex
+        while index < trimmed.endIndex, trimmed[index].isASCII, trimmed[index].isNumber {
+            index = trimmed.index(after: index)
         }
-        guard index > line.startIndex, index < line.endIndex, line[index] == "." else { return nil }
-        let afterDot = line.index(after: index)
-        guard afterDot < line.endIndex, line[afterDot] == " " else { return nil }
-        let prefix = String(line[...index])
-        let text = String(line[line.index(after: afterDot)...])
-        return (prefix, text)
+        guard index > trimmed.startIndex, index < trimmed.endIndex, trimmed[index] == "." else { return nil }
+        let afterDot = trimmed.index(after: index)
+        guard afterDot < trimmed.endIndex, trimmed[afterDot] == " " else { return nil }
+        let prefix = String(trimmed[...index])
+        let text = String(trimmed[trimmed.index(after: afterDot)...])
+        return (level, prefix, text)
     }
 }

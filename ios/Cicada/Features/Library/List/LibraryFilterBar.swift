@@ -6,37 +6,46 @@ struct LibraryFilterBar: View {
     let model: LibraryListModel
 
     @State private var customDraft: LibraryDateDraft?
+    @State private var filterHapticCount = 0
     @Environment(\.timeZone) private var timeZone
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                kindChip(nil, title: "全部")
-                ForEach(RecordKind.libraryFilterOrder, id: \.self) { kind in
-                    kindChip(kind, title: kind.label)
-                }
-                Divider()
-                    .frame(height: 20)
-                dateMenu
-                if let tag = model.filters.tag {
-                    Button {
-                        model.setTag(nil)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("#\(tag)")
-                            Image(systemName: "xmark")
-                                .font(.caption2.bold())
-                        }
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    kindChip(nil, title: "全部")
+                    ForEach(RecordKind.libraryFilterOrder, id: \.self) { kind in
+                        kindChip(kind, title: kind.label)
                     }
-                    .buttonStyle(LibraryChipStyle(isSelected: true))
-                    .accessibilityLabel("标签：\(tag)")
-                    .accessibilityHint("去掉标签筛选")
+                    Divider()
+                        .frame(height: 20)
+                    dateMenu
+                    if let tag = model.filters.tag {
+                        Button {
+                            filterHapticCount += 1
+                            model.setTag(nil)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("#\(tag)")
+                                Image(systemName: "xmark")
+                                    .font(.caption2.bold())
+                            }
+                        }
+                        .buttonStyle(LibraryChipStyle(isSelected: true))
+                        .accessibilityLabel("标签：\(tag)")
+                        .accessibilityHint("去掉标签筛选")
+                    }
                 }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            Divider()
+                .opacity(0.6)
         }
         .background(.bar)
+        .animation(.snappy(duration: 0.2), value: model.filters.kind)
+        .animation(.snappy(duration: 0.2), value: model.filters.tag)
+        .sensoryFeedback(.selection, trigger: filterHapticCount)
         .sheet(item: $customDraft) { draft in
             LibraryDateRangeSheet(draft: draft) { model.setDateRange($0) }
         }
@@ -44,9 +53,12 @@ struct LibraryFilterBar: View {
 
     private func kindChip(_ kind: RecordKind?, title: String) -> some View {
         let isSelected = model.filters.kind == kind
-        return Button(title) { model.setKind(kind) }
-            .buttonStyle(LibraryChipStyle(isSelected: isSelected))
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        return Button(title) {
+            filterHapticCount += 1
+            model.setKind(kind)
+        }
+        .buttonStyle(LibraryChipStyle(isSelected: isSelected))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var dateMenu: some View {

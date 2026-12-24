@@ -137,14 +137,18 @@ struct ConversationListSheet: View {
                 .task { await model.loadIfNeeded() }
                 .errorAlert($bindable.errorMessage)
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     @ViewBuilder
     private var content: some View {
         switch model.phase {
         case .idle, .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack {
+                ThinkingPulseView(label: "正在加载历史对话…")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             ContentUnavailableView {
                 Label("加载失败", systemImage: "exclamationmark.triangle")
@@ -172,6 +176,9 @@ struct ConversationListSheet: View {
                             row(item)
                         }
                         .tint(.primary)
+                        .listRowBackground(
+                            item.id == currentId ? ChatTheme.brandAccent.opacity(0.08) : nil
+                        )
                         .onAppear {
                             if item.id == model.items.last?.id {
                                 model.loadMore()
@@ -187,18 +194,20 @@ struct ConversationListSheet: View {
                         .listRowSeparator(.hidden)
                     }
                 }
-                .listStyle(.plain)
+                .listStyle(.insetGrouped)
                 .refreshable { await model.reload() }
             }
         }
     }
 
     private func row(_ item: ConversationSummary) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
+        let isCurrent = item.id == currentId
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(item.title)
-                        .font(.body.weight(item.id == currentId ? .semibold : .regular))
+                        .font(.body.weight(isCurrent ? .semibold : .medium))
+                        .foregroundStyle(isCurrent ? ChatTheme.brandAccent : .primary)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     if let lastTurnAt = item.lastTurnAt {
@@ -213,14 +222,19 @@ struct ConversationListSheet: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                if item.turnCount > 0 {
+                    Text("\(item.turnCount) 轮对话")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
-            if item.id == currentId {
-                Image(systemName: "checkmark")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tint)
-                    .padding(.top, 3)
+            if isCurrent {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(ChatTheme.brandAccent)
+                    .padding(.top, 2)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
     }
 }

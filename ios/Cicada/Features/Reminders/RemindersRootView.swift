@@ -9,13 +9,19 @@ struct RemindersRootView: View {
     private let feature = RemindersFeature.shared
     @State private var path = NavigationPath()
     @State private var showingCreate = false
+    @State private var completeHapticCount = 0
+    @State private var selectionHapticCount = 0
 
     var body: some View {
         @Bindable var list = feature.list
         NavigationStack(path: $path) {
             content
+                .drawerEdgeSwipe()
                 .navigationTitle("提醒")
                 .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        DrawerMenuButton()
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             showingCreate = true
@@ -54,6 +60,8 @@ struct RemindersRootView: View {
                 }
                 .errorAlert($list.errorMessage)
                 .libraryToast($list.toast)
+                .sensoryFeedback(.success, trigger: completeHapticCount)
+                .sensoryFeedback(.selection, trigger: selectionHapticCount)
         }
     }
 
@@ -180,6 +188,8 @@ struct RemindersRootView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { await list.reload() }
     }
 
@@ -207,16 +217,20 @@ struct RemindersRootView: View {
         HStack(spacing: 10) {
             NavigationLink(value: ReminderRoute(reminderId: item.id)) {
                 HStack(spacing: 12) {
-                    Image(systemName: item.symbolName)
-                        .foregroundStyle(iconColor(for: item))
-                        .frame(width: 20)
+                    AppIconBadge(
+                        systemName: item.symbolName,
+                        color: iconColor(for: item),
+                        size: 34,
+                        cornerRadius: 9
+                    )
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title)
+                            .font(.body)
                             .lineLimit(1)
                             .strikethrough(item.isEnded)
                             .foregroundStyle(item.isEnded ? .secondary : .primary)
                         Text(item.rowSubtitle(fallbackTimeZone: timeZone))
-                            .font(.subheadline)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -225,17 +239,19 @@ struct RemindersRootView: View {
 
             if showInlineActions {
                 Button {
+                    completeHapticCount += 1
                     list.complete(item)
                 } label: {
                     Image(systemName: "checkmark")
                         .font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(isBusy)
                 .accessibilityLabel("完成：\(item.title)")
 
                 Button("推迟") {
+                    selectionHapticCount += 1
                     list.snoozingReminder = item
                 }
                 .buttonStyle(.bordered)
@@ -243,14 +259,16 @@ struct RemindersRootView: View {
                 .disabled(isBusy)
             }
         }
+        .padding(.vertical, 2)
         .swipeActions(edge: .leading, allowsFullSwipe: item.isOpen) {
             if item.isOpen {
                 Button {
+                    completeHapticCount += 1
                     list.complete(item)
                 } label: {
                     Label("完成", systemImage: "checkmark")
                 }
-                .tint(.green)
+                .tint(AppTheme.accent)
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -274,9 +292,10 @@ struct RemindersRootView: View {
 
     private func iconColor(for item: ReminderItem) -> Color {
         switch item.status {
-        case .fired: .accentColor
+        case .fired: AppTheme.accent
         case .missed: .orange
-        case .active, .done, .cancelled: .secondary
+        case .active: item.rrule == nil ? AppTheme.accent : .blue
+        case .done, .cancelled: .secondary
         }
     }
 
