@@ -3,6 +3,7 @@ name: Cicada
 options:
   deploymentTarget:
     iOS: "26.0"
+    macOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: zh-Hans
 settings:
@@ -77,3 +78,35 @@ targets:
         product: CicadaApplication
       - package: CicadaKit
         product: CicadaAdapters
+  CicadaMac:
+    type: application
+    platform: macOS
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    sources:
+      - path: CicadaMac
+        excludes:
+          - "Support/Info.plist"
+          - "Support/CicadaMac.entitlements"
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: CicadaMac/Support/CicadaMac.entitlements
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        INFOPLIST_FILE: CicadaMac/Support/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_NAME: Cicada
+        PRODUCT_BUNDLE_IDENTIFIER: $(CICADA_BUNDLE_ID_PREFIX).mac
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: CicadaKit
+        product: CicadaDomain
+      - package: CicadaKit
+        product: CicadaApplication
+      - package: CicadaKit
+        product: CicadaAdapters
+    scheme:
+      gatherCoverageData: false
