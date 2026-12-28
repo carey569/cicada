@@ -33,8 +33,10 @@ class RecordRow(Base):
 
     __tablename__ = "records"
     __table_args__ = (
-        CheckConstraint("kind IN ('text', 'link', 'audio', 'image', 'file')", name="kind"),
-        CheckConstraint("origin IN ('capture', 'chat', 'photo_sync')", name="origin"),
+        CheckConstraint(
+            "kind IN ('text', 'link', 'audio', 'image', 'file', 'insight')", name="kind"
+        ),
+        CheckConstraint("origin IN ('capture', 'chat', 'photo_sync', 'reflection')", name="origin"),
         CheckConstraint(
             "content_source IN ('raw', 'web', 'asr', 'ocr', 'pdf_text', 'docx', 'plain')",
             name="content_source",

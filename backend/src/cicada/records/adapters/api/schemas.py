@@ -147,7 +147,7 @@ class RecordOut(ApiModel):
 
     id: str
     kind: Kind
-    origin: Literal["capture", "chat", "photo_sync"]
+    origin: Literal["capture", "chat", "photo_sync", "reflection"]
     raw_text: str = Field(description="原文（不可变）")
     note: str = Field(description="附言：链接类是原文去掉 URL，文件类是上传时附的文字")
     source_url: str | None

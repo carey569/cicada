@@ -3446,7 +3446,7 @@ export interface components {
        * Origin
        * @enum {string}
        */
-      origin: 'capture' | 'chat' | 'photo_sync';
+      origin: 'capture' | 'chat' | 'photo_sync' | 'reflection';
       /**
        * Rawtext
        * @description 原文（不可变）
@@ -3535,7 +3535,7 @@ export interface components {
        * Origin
        * @enum {string}
        */
-      origin: 'capture' | 'chat' | 'photo_sync';
+      origin: 'capture' | 'chat' | 'photo_sync' | 'reflection';
       /**
        * Rawtext
        * @description 原文（不可变）
@@ -4036,7 +4036,7 @@ export interface components {
        * Origin
        * @enum {string}
        */
-      origin: 'capture' | 'chat' | 'photo_sync';
+      origin: 'capture' | 'chat' | 'photo_sync' | 'reflection';
       /**
        * Rawtext
        * @description 原文（不可变）
