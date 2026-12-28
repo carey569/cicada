@@ -117,7 +117,7 @@ _SQL_INSERT_FEEDBACK = text(
     "INSERT INTO feedback "
     "(target_type, target_id, kind, value, comment, signal, detected_by, context, handled_at, created_at) "
     "VALUES (:target_type, :target_id, :kind, :value, :comment, :signal, :detected_by, "
-    "CAST(:context AS jsonb), :handled_at, COALESCE(:created_at, now())) "
+    "CAST(:context AS jsonb), :handled_at, COALESCE(CAST(:created_at AS timestamptz), now())) "
     "RETURNING id, target_type, target_id, kind, value, comment, signal, detected_by, "
     "context, handled_at, created_at"
 )
@@ -130,7 +130,7 @@ _SQL_INSERT_GUIDELINE = text(
     "INSERT INTO guidelines "
     "(scope, content, source, status, supersedes_id, evidence, created_at, activated_at, retired_at) "
     "VALUES (:scope, :content, :source, :status, :supersedes_id, CAST(:evidence AS jsonb), "
-    "COALESCE(:created_at, now()), :activated_at, :retired_at) "
+    "COALESCE(CAST(:created_at AS timestamptz), now()), :activated_at, :retired_at) "
     "RETURNING id, scope, content, source, status, supersedes_id, evidence, "
     "created_at, activated_at, retired_at"
 )
@@ -150,14 +150,14 @@ _SQL_UPDATE_GUIDELINE = text(
 _SQL_LIST_GUIDELINES = text(
     "SELECT id, scope, content, source, status, supersedes_id, evidence, "
     "created_at, activated_at, retired_at FROM guidelines "
-    "WHERE (:status IS NULL OR status = :status) "
+    "WHERE (CAST(:status AS text) IS NULL OR status = CAST(:status AS text)) "
     "ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END, "
     "COALESCE(activated_at, created_at) DESC, id DESC"
 )
 _SQL_ACTIVE_GUIDELINES_SCOPES = text(
     "SELECT id, scope, content, source, status, supersedes_id, evidence, "
     "created_at, activated_at, retired_at FROM guidelines "
-    "WHERE status = 'active' AND scope = ANY(:scopes) "
+    "WHERE status = 'active' AND scope = ANY(CAST(:scopes AS text[])) "
     "ORDER BY COALESCE(activated_at, created_at) ASC, id ASC"
 )
 _SQL_COUNT_ACTIVE_GUIDELINES = text("SELECT count(*) FROM guidelines WHERE status = 'active'")
@@ -168,7 +168,8 @@ _SQL_INSERT_EVOLUTION = text(
     "importance, rollback_of, suppress_key, created_at, applied_at, resolved_at) "
     "VALUES (:mechanism, :action, :target_type, :target_id, CAST(:before AS jsonb), "
     "CAST(:after AS jsonb), :reason, CAST(:evidence AS jsonb), :status, :importance, "
-    ":rollback_of, :suppress_key, COALESCE(:created_at, now()), :applied_at, :resolved_at) "
+    ":rollback_of, :suppress_key, COALESCE(CAST(:created_at AS timestamptz), now()), "
+    ":applied_at, :resolved_at) "
     "RETURNING id, mechanism, action, target_type, target_id, before, after, reason, evidence, "
     "status, importance, rollback_of, suppress_key, created_at, applied_at, resolved_at"
 )
@@ -188,17 +189,17 @@ _SQL_UPDATE_EVOLUTION = text(
 )
 _SQL_COUNT_EVOLUTIONS = text(
     "SELECT count(*) FROM evolutions "
-    "WHERE (:mechanism IS NULL OR mechanism = :mechanism) "
-    "AND (:importance IS NULL OR importance = :importance) "
-    "AND (:status IS NULL OR status = :status)"
+    "WHERE (CAST(:mechanism AS text) IS NULL OR mechanism = CAST(:mechanism AS text)) "
+    "AND (CAST(:importance AS text) IS NULL OR importance = CAST(:importance AS text)) "
+    "AND (CAST(:status AS text) IS NULL OR status = CAST(:status AS text))"
 )
 _SQL_PAGE_EVOLUTIONS = text(
     "SELECT id, mechanism, action, target_type, target_id, before, after, reason, evidence, "
     "status, importance, rollback_of, suppress_key, created_at, applied_at, resolved_at "
     "FROM evolutions "
-    "WHERE (:mechanism IS NULL OR mechanism = :mechanism) "
-    "AND (:importance IS NULL OR importance = :importance) "
-    "AND (:status IS NULL OR status = :status) "
+    "WHERE (CAST(:mechanism AS text) IS NULL OR mechanism = CAST(:mechanism AS text)) "
+    "AND (CAST(:importance AS text) IS NULL OR importance = CAST(:importance AS text)) "
+    "AND (CAST(:status AS text) IS NULL OR status = CAST(:status AS text)) "
     "ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset"
 )
 _SQL_APPLIED_AFTER = text(
@@ -224,7 +225,7 @@ _SQL_UPSERT_REFLECTION = text(
     "INSERT INTO reflections "
     "(period, period_start, period_end, content_md, highlights, record_id, notified, created_at) "
     "VALUES (:period, :period_start, :period_end, :content_md, CAST(:highlights AS jsonb), "
-    ":record_id, :notified, COALESCE(:created_at, now())) "
+    ":record_id, :notified, COALESCE(CAST(:created_at AS timestamptz), now())) "
     "ON CONFLICT (period, period_start) DO UPDATE SET "
     "period_end = EXCLUDED.period_end, content_md = EXCLUDED.content_md, "
     "highlights = EXCLUDED.highlights, record_id = COALESCE(EXCLUDED.record_id, reflections.record_id), "
@@ -237,12 +238,13 @@ _SQL_GET_REFLECTION = text(
     "notified, created_at FROM reflections WHERE id = :id"
 )
 _SQL_COUNT_REFLECTIONS = text(
-    "SELECT count(*) FROM reflections WHERE (:period IS NULL OR period = :period)"
+    "SELECT count(*) FROM reflections "
+    "WHERE (CAST(:period AS text) IS NULL OR period = CAST(:period AS text))"
 )
 _SQL_PAGE_REFLECTIONS = text(
     "SELECT id, period, period_start, period_end, content_md, highlights, record_id, "
     "notified, created_at FROM reflections "
-    "WHERE (:period IS NULL OR period = :period) "
+    "WHERE (CAST(:period AS text) IS NULL OR period = CAST(:period AS text)) "
     "ORDER BY period_start DESC, id DESC LIMIT :limit OFFSET :offset"
 )
 _SQL_ALL_REFLECTIONS = text(
