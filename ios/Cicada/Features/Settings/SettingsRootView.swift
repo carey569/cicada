@@ -32,6 +32,7 @@ struct SettingsRootView: View {
                 signOutSection
             }
             .drawerEdgeSwipe()
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
             .navigationTitle("我")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -67,7 +68,18 @@ struct SettingsRootView: View {
         Section {
             if let credential = session.credential {
                 HStack(spacing: 14) {
-                    AppIconBadge(systemName: "sparkles", color: AppTheme.accent, size: 46, cornerRadius: 12)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(AppTheme.brandFill.gradient)
+                            .frame(width: 48, height: 48)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .glassEffect(
+                        .regular.tint(AppTheme.brandFill.opacity(0.35)),
+                        in: .rect(cornerRadius: 14, style: .continuous)
+                    )
                     VStack(alignment: .leading, spacing: 3) {
                         Text(credential.deviceName)
                             .font(.headline)

@@ -121,18 +121,20 @@ struct MainDrawerShell: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let drawerInset: CGFloat = 10
             let drawerWidth = min(proxy.size.width * 0.82, 316)
             let progress = drawerProgress(width: drawerWidth)
 
             ZStack(alignment: .leading) {
                 activeContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .offset(x: drawerWidth * 0.22 * progress)
+                    .scaleEffect(1 - 0.025 * progress, anchor: .trailing)
+                    .offset(x: drawerWidth * 0.16 * progress)
                     .disabled(navigation.isDrawerOpen)
 
                 if progress > 0.001 {
                     Color.black
-                        .opacity(0.32 * progress)
+                        .opacity(0.24 * progress)
                         .ignoresSafeArea()
                         .onTapGesture {
                             navigation.closeDrawer()
@@ -151,8 +153,10 @@ struct MainDrawerShell: View {
                     }
                 )
                 .frame(width: drawerWidth)
-                .offset(x: -drawerWidth + drawerWidth * progress)
-                .shadow(color: .black.opacity(0.18 * progress), radius: 18, x: 4)
+                .padding(.vertical, 6)
+                .padding(.leading, drawerInset)
+                .offset(x: -(drawerWidth + drawerInset * 2) + (drawerWidth + drawerInset * 2) * progress)
+                .shadow(color: .black.opacity(0.16 * progress), radius: 22, x: 6, y: 4)
                 .gesture(closeDrawerGesture(width: drawerWidth))
                 .allowsHitTesting(navigation.isDrawerOpen)
             }
@@ -253,41 +257,44 @@ private struct SideDrawerPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            brandHeader
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
+        GlassEffectContainer(spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                brandHeader
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 12)
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    primaryNavSection
-                    recentChatsSection
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        primaryNavSection
+                        recentChatsSection
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 16)
-            }
+                .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
 
-            Divider()
-                .opacity(0.6)
-            settingsFooter
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                settingsFooter
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .glassEffect(.regular, in: .rect(cornerRadius: 28, style: .continuous))
         }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(.systemBackground).ignoresSafeArea())
     }
 
     private var brandHeader: some View {
         HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(AppTheme.brandFill.gradient)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 36, height: 36)
                 Image(systemName: "sparkles")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
             }
+            .glassEffect(
+                .regular.tint(AppTheme.brandFill.opacity(0.35)), in: .rect(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Cicada")
                     .font(.headline)
@@ -303,10 +310,12 @@ private struct SideDrawerPanel: View {
                 navigation.closeDrawer()
             } label: {
                 Image(systemName: "sidebar.left")
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(width: 32, height: 32)
             }
+            .glassEffect(.regular.interactive(), in: .circle)
+            .buttonStyle(.plain)
             .accessibilityLabel("关闭菜单")
         }
     }
@@ -343,16 +352,22 @@ private struct SideDrawerPanel: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(badgeTint, in: .capsule)
+                        .glassEffect(.regular.tint(badgeTint), in: .capsule)
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(
-                isSelected ? AppTheme.accent.opacity(0.12) : Color.clear,
-                in: .rect(cornerRadius: 12, style: .continuous)
-            )
-            .contentShape(.rect(cornerRadius: 12, style: .continuous))
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(AppTheme.accent.opacity(0.14))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(AppTheme.accent.opacity(0.25), lineWidth: 0.6)
+                        )
+                }
+            }
+            .contentShape(.rect(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -372,10 +387,10 @@ private struct SideDrawerPanel: View {
                     Label("新对话", systemImage: "plus")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(AppTheme.accent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(AppTheme.accent.opacity(0.1), in: .capsule)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                 }
+                .glassEffect(.regular.tint(AppTheme.accent.opacity(0.16)).interactive(), in: .capsule)
                 .buttonStyle(.plain)
             }
 
@@ -473,13 +488,13 @@ private struct SideDrawerPanel: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                isSelected ? AppTheme.accent.opacity(0.12) : Color(.secondarySystemBackground).opacity(0.6),
-                in: .rect(cornerRadius: 12, style: .continuous)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .glassEffect(
+                isSelected ? .regular.tint(AppTheme.accent.opacity(0.18)).interactive() : .regular.interactive(),
+                in: .rect(cornerRadius: 16, style: .continuous)
             )
-            .contentShape(.rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
     }

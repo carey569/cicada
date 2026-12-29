@@ -36,7 +36,7 @@ enum AppTheme {
     }
 }
 
-/// 统一的柔和圆角图标徽章（用于列表项、设置行、提醒行）。
+/// 统一的柔和圆角图标徽章（用于列表项、设置行、提醒行，微带玻璃高光边）。
 struct AppIconBadge: View {
     let systemName: String
     let color: Color
@@ -47,11 +47,49 @@ struct AppIconBadge: View {
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(color.opacity(0.14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(color.opacity(0.22), lineWidth: 0.5)
+                )
                 .frame(width: size, height: size)
             Image(systemName: systemName)
                 .font(.system(size: size * 0.46, weight: .semibold))
                 .foregroundStyle(color)
         }
+    }
+}
+
+/// 柔和的翡翠玉色氛围底景（用于登录页等需要给 Liquid Glass 提供通透折光层次的页面）。
+struct AppAmbientBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            Color(.systemGroupedBackground)
+
+            RadialGradient(
+                colors: [
+                    AppTheme.accent.opacity(colorScheme == .dark ? 0.28 : 0.18),
+                    Color.teal.opacity(colorScheme == .dark ? 0.10 : 0.06),
+                    .clear,
+                ],
+                center: .topLeading,
+                startRadius: 20,
+                endRadius: 420
+            )
+
+            RadialGradient(
+                colors: [
+                    Color.indigo.opacity(colorScheme == .dark ? 0.16 : 0.08),
+                    AppTheme.accent.opacity(colorScheme == .dark ? 0.10 : 0.05),
+                    .clear,
+                ],
+                center: .bottomTrailing,
+                startRadius: 30,
+                endRadius: 380
+            )
+        }
+        .ignoresSafeArea()
     }
 }
 

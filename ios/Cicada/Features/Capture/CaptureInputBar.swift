@@ -21,28 +21,29 @@ struct CaptureInputBar: View {
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if CaptureLink.isSingleLink(text) {
-                Label("将保存为链接", systemImage: "link")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AppTheme.accent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: .capsule)
-                    .overlay(Capsule().strokeBorder(AppTheme.accent.opacity(0.25), lineWidth: 0.6))
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-            Group {
-                if feature.recorder.isActive {
-                    RecordingBar(recorder: feature.recorder) {
-                        sendHapticCount += 1
-                        feature.finishRecording()
-                    } onCancel: {
-                        feature.recorder.cancel()
+        GlassEffectContainer(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                if CaptureLink.isSingleLink(text) {
+                    Label("将保存为链接", systemImage: "link")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppTheme.accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .glassEffect(.regular.tint(AppTheme.accent.opacity(0.18)), in: .capsule)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                Group {
+                    if feature.recorder.isActive {
+                        RecordingBar(recorder: feature.recorder) {
+                            sendHapticCount += 1
+                            feature.finishRecording()
+                        } onCancel: {
+                            feature.recorder.cancel()
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    } else {
+                        inputRow
                     }
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                } else {
-                    inputRow
                 }
             }
         }
@@ -153,25 +154,22 @@ struct CaptureInputBar: View {
                     save()
                 }
             } label: {
-                Image(systemName: trimmed.isEmpty ? "mic.circle.fill" : "arrow.up.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(AppTheme.accent)
+                Image(systemName: trimmed.isEmpty ? "mic.fill" : "arrow.up")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 34, height: 36)
+                    .frame(width: 34, height: 34)
+                    .glassEffect(.regular.tint(AppTheme.accent).interactive(), in: .circle)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(trimmed.isEmpty ? "录音" : "保存")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(
-                    focused ? AppTheme.accent.opacity(0.5) : Color(.separator).opacity(0.35),
-                    lineWidth: focused ? 1.1 : 0.6
-                )
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .glassEffect(
+            focused ? .regular.tint(AppTheme.accent.opacity(0.06)).interactive() : .regular.interactive(),
+            in: .rect(cornerRadius: 26, style: .continuous)
         )
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 3)
     }
 
     private func save() {
@@ -255,19 +253,16 @@ private struct RecordingBar: View {
             }
             Spacer()
             Button("取消", role: .cancel, action: onCancel)
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
             Button("完成", action: onDone)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
+                .tint(.red)
                 .controlSize(.small)
                 .disabled(preparing)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Color.red.opacity(0.08), in: .capsule)
-        .overlay(
-            Capsule()
-                .strokeBorder(Color.red.opacity(0.25), lineWidth: 0.8)
-        )
+        .glassEffect(.regular.tint(.red.opacity(0.16)), in: .capsule)
     }
 }

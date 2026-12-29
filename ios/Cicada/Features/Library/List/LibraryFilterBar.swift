@@ -10,15 +10,13 @@ struct LibraryFilterBar: View {
     @Environment(\.timeZone) private var timeZone
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     kindChip(nil, title: "全部")
                     ForEach(RecordKind.libraryFilterOrder, id: \.self) { kind in
                         kindChip(kind, title: kind.label)
                     }
-                    Divider()
-                        .frame(height: 20)
                     dateMenu
                     if let tag = model.filters.tag {
                         Button {
@@ -39,10 +37,7 @@ struct LibraryFilterBar: View {
                 .padding(.horizontal)
                 .padding(.vertical, 8)
             }
-            Divider()
-                .opacity(0.6)
         }
-        .background(.bar)
         .animation(.snappy(duration: 0.2), value: model.filters.kind)
         .animation(.snappy(duration: 0.2), value: model.filters.tag)
         .sensoryFeedback(.selection, trigger: filterHapticCount)

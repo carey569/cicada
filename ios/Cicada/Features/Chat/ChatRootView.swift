@@ -17,54 +17,54 @@ struct ChatRootView: View {
     var body: some View {
         @Bindable var model = feature.session
         NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                bodyContent(model)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                composerBar(model)
-            }
-            .drawerEdgeSwipe()
-            .navigationTitle(model.displayTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    DrawerMenuButton()
+            bodyContent(model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    composerBar(model)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if isInputFocused {
-                        Button("收起") {
-                            isInputFocused = false
-                            AppTheme.dismissKeyboard()
-                        }
-                    } else {
-                        Button {
-                            selectionHapticCount += 1
-                            withAnimation(.snappy(duration: 0.22)) {
-                                model.startNewConversation()
+                .drawerEdgeSwipe()
+                .navigationTitle(model.displayTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        DrawerMenuButton()
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if isInputFocused {
+                            Button("收起") {
+                                isInputFocused = false
+                                AppTheme.dismissKeyboard()
                             }
-                        } label: {
-                            Label("新对话", systemImage: "square.and.pencil")
+                        } else {
+                            Button {
+                                selectionHapticCount += 1
+                                withAnimation(.snappy(duration: 0.22)) {
+                                    model.startNewConversation()
+                                }
+                            } label: {
+                                Label("新对话", systemImage: "square.and.pencil")
+                            }
                         }
                     }
                 }
-            }
-            .navigationDestination(for: RecordRoute.self) { route in
-                RecordDetailView(recordId: route.recordId)
-            }
-            .navigationDestination(for: ReminderRoute.self) { route in
-                ReminderDetailView(reminderId: route.reminderId)
-            }
-            .task(id: pollKey) {
-                await pollRunningTurn()
-            }
-            .onChange(of: feature.askRequestId) { _, _ in
-                path = NavigationPath()
-                isNearBottom = true
-                isInputFocused = true
-            }
-            .errorAlert($model.errorMessage)
-            .sensoryFeedback(.impact(weight: .light), trigger: sendHapticCount)
-            .sensoryFeedback(.impact(weight: .medium), trigger: stopHapticCount)
-            .sensoryFeedback(.selection, trigger: selectionHapticCount)
+                .navigationDestination(for: RecordRoute.self) { route in
+                    RecordDetailView(recordId: route.recordId)
+                }
+                .navigationDestination(for: ReminderRoute.self) { route in
+                    ReminderDetailView(reminderId: route.reminderId)
+                }
+                .task(id: pollKey) {
+                    await pollRunningTurn()
+                }
+                .onChange(of: feature.askRequestId) { _, _ in
+                    path = NavigationPath()
+                    isNearBottom = true
+                    isInputFocused = true
+                }
+                .errorAlert($model.errorMessage)
+                .sensoryFeedback(.impact(weight: .light), trigger: sendHapticCount)
+                .sensoryFeedback(.impact(weight: .medium), trigger: stopHapticCount)
+                .sensoryFeedback(.selection, trigger: selectionHapticCount)
         }
     }
 
@@ -97,12 +97,13 @@ struct ChatRootView: View {
             } actions: {
                 if isNotFound {
                     Button("开始新对话") { model.startNewConversation() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .tint(ChatTheme.brandAccent)
                 } else {
                     Button("重试") {
                         Task { await model.loadDetail() }
                     }
+                    .buttonStyle(.glass)
                 }
             }
         default:
@@ -203,6 +204,7 @@ struct ChatRootView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .scrollBounceBehavior(.always)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
             .onTapGesture {
                 if isInputFocused {
                     isInputFocused = false
@@ -230,14 +232,10 @@ struct ChatRootView: View {
                         Image(systemName: "arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
-                            .frame(width: 38, height: 38)
-                            .background(.ultraThinMaterial, in: .circle)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.6)
-                            )
-                            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                            .frame(width: 40, height: 40)
+                            .glassEffect(.regular.interactive(), in: .circle)
                     }
+                    .buttonStyle(.plain)
                     .padding(.trailing, 16)
                     .padding(.bottom, 12)
                     .accessibilityLabel("回到底部")
@@ -315,33 +313,33 @@ struct ChatRootView: View {
                     }
                 }
             } label: {
-                Image(systemName: model.isStreaming ? "stop.circle.fill" : "arrow.up.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(
-                        model.isStreaming
-                            ? AnyShapeStyle(.red)
-                            : (canSend ? AnyShapeStyle(ChatTheme.brandAccent) : AnyShapeStyle(.tertiary))
-                    )
+                Image(systemName: model.isStreaming ? "stop.fill" : "arrow.up")
+                    .font(.system(size: model.isStreaming ? 13 : 16, weight: .semibold))
+                    .foregroundStyle(model.isStreaming || canSend ? AnyShapeStyle(.white) : AnyShapeStyle(.tertiary))
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 34, height: 36)
+                    .frame(width: 34, height: 34)
+                    .glassEffect(
+                        model.isStreaming
+                            ? .regular.tint(.red).interactive()
+                            : (canSend ? .regular.tint(ChatTheme.brandAccent).interactive() : .regular),
+                        in: .circle
+                    )
             }
+            .buttonStyle(.plain)
             .disabled(!model.isStreaming && !canSend)
             .scaleEffect(model.isStreaming || canSend ? 1 : 0.94)
             .animation(.snappy(duration: 0.2), value: model.isStreaming)
             .animation(.snappy(duration: 0.2), value: canSend)
             .accessibilityLabel(model.isStreaming ? "停止生成" : "发送")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(
-                    isInputFocused ? ChatTheme.brandAccent.opacity(0.5) : Color(.separator).opacity(0.35),
-                    lineWidth: isInputFocused ? 1.1 : 0.6
-                )
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .glassEffect(
+            isInputFocused
+                ? .regular.tint(ChatTheme.brandAccent.opacity(0.06)).interactive()
+                : .regular.interactive(),
+            in: .rect(cornerRadius: 26, style: .continuous)
         )
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 3)
         .padding(.horizontal, 12)
         .padding(.top, 4)
         .padding(.bottom, 8)
@@ -349,7 +347,7 @@ struct ChatRootView: View {
     }
 }
 
-/// 空对话欢迎页：精致徽标 + 带分类图标的快捷问题卡片。
+/// 空对话欢迎页：液态玻璃微标 + 带分类图标的悬浮液态玻璃快捷问题卡片。
 private struct WelcomeQuestionsView: View {
     let onPick: (String) -> Void
     @State private var appeared = false
@@ -362,66 +360,64 @@ private struct WelcomeQuestionsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 22) {
-                VStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(ChatTheme.brandAccent.opacity(0.14))
-                            .frame(width: 58, height: 58)
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 26, weight: .medium))
-                            .foregroundStyle(ChatTheme.brandAccent)
-                    }
-                    Text("有什么想问我的？")
-                        .font(.title3.weight(.semibold))
-                    Text("基于你的记录回答并标出处，也可以直接帮你设提醒")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.top, 44)
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 8)
-
-                VStack(spacing: 10) {
-                    ForEach(Array(Self.prompts.enumerated()), id: \.offset) { index, prompt in
-                        Button {
-                            onPick(prompt.text)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: prompt.icon)
-                                    .font(.subheadline)
-                                    .foregroundStyle(ChatTheme.brandAccent)
-                                    .frame(width: 24)
-                                Text(prompt.text)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.primary)
-                                    .multilineTextAlignment(.leading)
-                                Spacer()
-                                Image(systemName: "arrow.up.left")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 13)
-                            .frame(maxWidth: .infinity)
-                            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14)
-                                    .strokeBorder(Color(.separator).opacity(0.3), lineWidth: 0.6)
-                            )
+            GlassEffectContainer(spacing: 12) {
+                VStack(spacing: 24) {
+                    VStack(spacing: 10) {
+                        ZStack {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(ChatTheme.brandAccent)
                         }
-                        .buttonStyle(ChatPressableCardStyle())
-                        .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared ? 0 : 12)
-                        .animation(.snappy(duration: 0.32).delay(Double(index) * 0.05), value: appeared)
+                        .frame(width: 62, height: 62)
+                        .glassEffect(.regular.tint(ChatTheme.brandAccent.opacity(0.18)), in: .circle)
+                        Text("有什么想问我的？")
+                            .font(.title3.weight(.semibold))
+                        Text("基于你的记录回答并标出处，也可以直接帮你设提醒")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.top, 44)
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 8)
+
+                    VStack(spacing: 10) {
+                        ForEach(Array(Self.prompts.enumerated()), id: \.offset) { index, prompt in
+                            Button {
+                                onPick(prompt.text)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: prompt.icon)
+                                        .font(.subheadline)
+                                        .foregroundStyle(ChatTheme.brandAccent)
+                                        .frame(width: 24)
+                                    Text(prompt.text)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.primary)
+                                        .multilineTextAlignment(.leading)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.left")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 14)
+                                .frame(maxWidth: .infinity)
+                                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared ? 0 : 12)
+                            .animation(.snappy(duration: 0.32).delay(Double(index) * 0.05), value: appeared)
+                        }
                     }
                 }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
         }
         .scrollDismissesKeyboard(.immediately)
         .scrollBounceBehavior(.always)
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         .onAppear {
             withAnimation(.snappy(duration: 0.3)) {
                 appeared = true

@@ -7,12 +7,11 @@ extension View {
         overlay(alignment: .bottom) {
             if let text = message.wrappedValue {
                 Text(text)
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.medium))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(.regularMaterial, in: .capsule)
-                    .shadow(radius: 4, y: 2)
+                    .glassEffect(.regular, in: .capsule)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 24)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -45,15 +44,15 @@ struct LibraryChipStyle: ButtonStyle {
 }
 
 extension View {
-    /// 筛选条上小按钮的样子（按钮用 ``LibraryChipStyle``，菜单的标签直接用这个）。
+    /// 筛选条上小按钮的样子（液态玻璃胶囊：选中时翡翠绿着色玻璃，未选中为通透可交互玻璃）。
     func libraryChip(isSelected: Bool) -> some View {
-        font(.subheadline)
+        font(.subheadline.weight(isSelected ? .semibold : .regular))
             .lineLimit(1)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
             .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .background(
-                isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary),
+            .glassEffect(
+                isSelected ? .regular.tint(AppTheme.accent).interactive() : .regular.interactive(),
                 in: .capsule
             )
             .contentShape(.capsule)

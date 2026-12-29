@@ -14,59 +14,58 @@ struct CaptureRootView: View {
         @Bindable var timeline = feature.timeline
         @Bindable var bindable = feature
         NavigationStack {
-            VStack(spacing: 0) {
-                CaptureTimelineList(feature: feature, timeZone: timeZone)
-                CaptureInputBar(feature: feature, isFocused: $isInputFocused)
-                    .background(Color(.systemGroupedBackground))
-            }
-            .drawerEdgeSwipe()
-            .navigationTitle("记")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    DrawerMenuButton()
+            CaptureTimelineList(feature: feature, timeZone: timeZone)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    CaptureInputBar(feature: feature, isFocused: $isInputFocused)
                 }
-                if isInputFocused {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("收起") {
-                            isInputFocused = false
-                            AppTheme.dismissKeyboard()
+                .drawerEdgeSwipe()
+                .navigationTitle("记")
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        DrawerMenuButton()
+                    }
+                    if isInputFocused {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("收起") {
+                                isInputFocused = false
+                                AppTheme.dismissKeyboard()
+                            }
+                        }
+                    } else if feature.pendingCount > 0 {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Label("待上传 \(feature.pendingCount)", systemImage: "icloud.and.arrow.up")
+                                .labelStyle(.titleAndIcon)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                } else if feature.pendingCount > 0 {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Label("待上传 \(feature.pendingCount)", systemImage: "icloud.and.arrow.up")
-                            .labelStyle(.titleAndIcon)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                }
+                .navigationDestination(for: RecordRoute.self) { route in
+                    RecordDetailView(recordId: route.recordId)
+                }
+                .overlay(alignment: .top) {
+                    CaptureToastView(toast: feature.toast)
+                }
+                .refreshable { await feature.timeline.reload() }
+                .task { await feature.timeline.loadIfNeeded() }
+                .task(id: pollKey) { await poll() }
+                .errorAlert($timeline.message)
+                .alert("没有麦克风权限", isPresented: $bindable.showsMicrophoneDenied) {
+                    Button("去设置") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
+                    Button("好", role: .cancel) {}
+                } message: {
+                    Text("请在系统设置里允许 Cicada 使用麦克风。")
                 }
-            }
-            .navigationDestination(for: RecordRoute.self) { route in
-                RecordDetailView(recordId: route.recordId)
-            }
-            .overlay(alignment: .top) {
-                CaptureToastView(toast: feature.toast)
-            }
-            .refreshable { await feature.timeline.reload() }
-            .task { await feature.timeline.loadIfNeeded() }
-            .task(id: pollKey) { await poll() }
-            .errorAlert($timeline.message)
-            .alert("没有麦克风权限", isPresented: $bindable.showsMicrophoneDenied) {
-                Button("去设置") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                .sheet(
+                    isPresented: Binding(
+                        get: { feature.attachments.isPresented },
+                        set: { if !$0 { feature.attachments.cancel() } }
+                    )
+                ) {
+                    AttachmentSheet(feature: feature)
                 }
-                Button("好", role: .cancel) {}
-            } message: {
-                Text("请在系统设置里允许 Cicada 使用麦克风。")
-            }
-            .sheet(
-                isPresented: Binding(
-                    get: { feature.attachments.isPresented },
-                    set: { if !$0 { feature.attachments.cancel() } }
-                )
-            ) {
-                AttachmentSheet(feature: feature)
-            }
         }
     }
 
@@ -113,6 +112,7 @@ private struct CaptureTimelineList: View {
         .listSectionSpacing(.compact)
         .scrollDismissesKeyboard(.immediately)
         .scrollBounceBehavior(.always)
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
     }
 
     @ViewBuilder
@@ -171,11 +171,10 @@ private struct CaptureToastView: View {
     var body: some View {
         if let message = toast.message {
             Text(message)
-                .font(.subheadline)
+                .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.regularMaterial, in: .capsule)
-                .shadow(radius: 4, y: 2)
+                .glassEffect(.regular, in: .capsule)
                 .padding(.top, 8)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .accessibilityAddTraits(.isStaticText)

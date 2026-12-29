@@ -103,7 +103,8 @@ struct RemindersRootView: View {
                     Text("在「记」里写一句「明天 9 点提醒我……」，或点右上角「新建」就能创建。")
                 } actions: {
                     Button("新建提醒") { showingCreate = true }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
+                        .tint(AppTheme.accent)
                 }
                 .padding(.top, 48)
             }
@@ -190,6 +191,7 @@ struct RemindersRootView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .scrollDismissesKeyboard(.immediately)
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         .refreshable { await list.reload() }
     }
 
@@ -203,9 +205,13 @@ struct RemindersRootView: View {
             } label: {
                 Label("通知权限已关闭，去「设置」里打开", systemImage: "bell.slash")
                     .font(.subheadline)
+                    .foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 12))
+                    .padding(14)
+                    .glassEffect(
+                        .regular.tint(.orange.opacity(0.16)).interactive(),
+                        in: .rect(cornerRadius: 16, style: .continuous)
+                    )
             }
         }
     }
@@ -245,7 +251,8 @@ struct RemindersRootView: View {
                     Image(systemName: "checkmark")
                         .font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
+                .tint(AppTheme.accent)
                 .controlSize(.small)
                 .disabled(isBusy)
                 .accessibilityLabel("完成：\(item.title)")
@@ -254,7 +261,7 @@ struct RemindersRootView: View {
                     selectionHapticCount += 1
                     list.snoozingReminder = item
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .disabled(isBusy)
             }

@@ -32,9 +32,9 @@ struct ThinkingPulseView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: .capsule)
+            .glassEffect(.regular.tint(ChatTheme.brandAccent.opacity(0.1)), in: .capsule)
         }
     }
 }
@@ -342,12 +342,12 @@ struct AssistantTurnView: View {
                     } label: {
                         Label("重试", systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .controlSize(.small)
                 }
                 if turn.error?.code == "MODEL_UNAVAILABLE" {
                     Button("新建对话") { onNewConversation() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .tint(ChatTheme.brandAccent)
                         .controlSize(.small)
                 }
@@ -382,10 +382,10 @@ struct ToolStatusRow: View {
                 .font(.caption)
                 .foregroundStyle(tool.ok == nil ? .primary : .secondary)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(
-            tool.ok == nil ? ChatTheme.brandAccent.opacity(0.08) : Color(.secondarySystemBackground),
+        .glassEffect(
+            tool.ok == nil ? .regular.tint(ChatTheme.brandAccent.opacity(0.14)) : .regular,
             in: .capsule
         )
     }
@@ -451,7 +451,7 @@ struct ApprovalCardView: View {
                         Text("不允许")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .disabled(isResolving)
 
                     Button {
@@ -467,7 +467,7 @@ struct ApprovalCardView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(.orange)
                     .disabled(isResolving)
                 }

@@ -110,6 +110,7 @@ struct LibraryListScreen: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .scrollDismissesKeyboard(.immediately)
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         .refreshable { await model.pager.reload() }
         .overlay {
             if model.items.isEmpty {
