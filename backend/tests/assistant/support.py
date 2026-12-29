@@ -9,7 +9,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -93,6 +93,9 @@ class FakeRecordStore:
 
     records: dict[int, RecordContentView] = field(default_factory=dict)
     captured: list[tuple[str, list[str] | None, str]] = field(default_factory=list)
+    updated: list[tuple[int, str | None, str | None, list[str] | None]] = field(
+        default_factory=list
+    )
 
     def add(
         self,
@@ -155,6 +158,32 @@ class FakeRecordStore:
         self.add(record_id, None, text)
         return RecordRefView(record_id, "text", None)
 
+    async def update_record(
+        self,
+        record_id: int,
+        *,
+        append_note: str | None = None,
+        title: str | None = None,
+        tags: Sequence[str] | None = None,
+    ) -> RecordRefView:
+        record = self.records.get(record_id)
+        if record is None:
+            raise RecordNotFoundError(record_id)
+        text = record.text
+        if append_note:
+            text = f"{text}\n\n{append_note}" if text else append_note
+        updated = replace(
+            record,
+            text=text,
+            title=title if title is not None else record.title,
+            total_chars=len(text),
+        )
+        self.records[record_id] = updated
+        self.updated.append(
+            (record_id, append_note, title, list(tags) if tags is not None else None)
+        )
+        return RecordRefView(record_id, updated.kind, updated.title)
+
     async def dump(self) -> list[tuple[str, bytes]]:
         return [("records/records.json", b"[]")]
 
@@ -166,6 +195,7 @@ class FakeRecordStore:
                     "agent.search": self.search,
                     "agent.read": self.read,
                     "agent.capture_text": self.capture_text,
+                    "agent.update_record": self.update_record,
                     "data_export.dump": self.dump,
                 },
             )

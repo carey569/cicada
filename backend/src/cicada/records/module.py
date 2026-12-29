@@ -11,6 +11,7 @@ reminders 不在时提醒降级为建议）；模型网关用 ``ctx.llm``。
 - ``agent.search``：``AgentSearch``，``await (query, *, kinds, since, until, limit=8) -> list[RecordHitView]``
 - ``agent.read``：``AgentRead``，``await (record_id, *, offset=0, max_chars=4000) -> RecordContentView``
 - ``agent.capture_text``：``AgentCaptureText``，``await (text, *, tags=None, origin="chat") -> RecordRefView``
+- ``agent.update_record``：``AgentUpdateRecord``，改标题 / 标签或追加补充内容，返回 ``RecordRefView``
 - ``data_export.dump``：``ExportRecords``，``await () -> list[tuple[str, bytes]]``
 - ``cli.reindex``：``RecordsReindexer``（``cicada reindex``）
 - 另外导出用例实例 ``capture_text``、``search_records``、``get_record``，给以后的跨领域适配器用。
@@ -56,7 +57,7 @@ from cicada.records.adapters.search.jieba_tokenizer import JiebaTokenizer
 from cicada.records.adapters.user import SettingsUserContext
 from cicada.records.adapters.web.fetcher import TrafilaturaFetcher
 from cicada.records.app.accept_suggestion import AcceptReminderSuggestion
-from cicada.records.app.agent_api import AgentCaptureText, AgentRead, AgentSearch
+from cicada.records.app.agent_api import AgentCaptureText, AgentRead, AgentSearch, AgentUpdateRecord
 from cicada.records.app.albums import (
     DissolveAlbum,
     GetAlbum,
@@ -105,6 +106,7 @@ MODULE_NAME = "records"
 EXPORT_AGENT_SEARCH = "agent.search"
 EXPORT_AGENT_READ = "agent.read"
 EXPORT_AGENT_CAPTURE_TEXT = "agent.capture_text"
+EXPORT_AGENT_UPDATE_RECORD = "agent.update_record"
 EXPORT_DATA_DUMP = "data_export.dump"
 
 
@@ -354,13 +356,14 @@ def make_builder(
         async def close_tokenizer() -> None:
             words.close()
 
+        update_record = UpdateRecordTags(uow, words, reminders, clk, config)
         routes = RecordsRoutes(
             capture=capture,
             upload=UploadFile(uow, files, clk, reminders, config),
             list_records=list_records_uc,
             search=search,
             get=get,
-            update=UpdateRecordTags(uow, words, reminders, clk),
+            update=update_record,
             delete=DeleteRecord(uow, reminders, reminders, clk),
             retry=RetryProcessing(uow, reminders, config),
             get_file=GetRecordFile(uow, files),
@@ -419,6 +422,7 @@ def make_builder(
                 EXPORT_AGENT_SEARCH: AgentSearch(search),
                 EXPORT_AGENT_READ: AgentRead(get),
                 EXPORT_AGENT_CAPTURE_TEXT: AgentCaptureText(capture),
+                EXPORT_AGENT_UPDATE_RECORD: AgentUpdateRecord(update_record),
                 EXPORT_DATA_DUMP: ExportRecords(uow, files, user),
                 CLI_REINDEX: RecordsReindexer(StartReindex(ctx.jobs)),
                 "capture_text": capture,

@@ -105,7 +105,7 @@ export function RecordContentView({
           </a>
         </div>
       )}
-      {record.note !== undefined && record.note !== '' && record.kind !== 'text' && (
+      {record.note !== undefined && record.note !== '' && (
         <p className="rounded-md bg-surface-2 p-3 text-sm">附言：{record.note}</p>
       )}
       {text !== '' && (

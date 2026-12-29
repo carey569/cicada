@@ -164,6 +164,53 @@ def test_indexable_text_puts_note_before_content_and_falls_back_to_filename() ->
     assert file.fallback_title() == "合同.zip"
 
 
+def test_supplement_appends_to_note_and_is_searchable_without_changing_original() -> None:
+    link = Record.capture_text("https://example.com/a", captured_at=NOW)
+    ready(link)
+    before = (
+        link.raw_text,
+        link.kind,
+        link.source_url,
+        link.file_id,
+        link.captured_at,
+    )
+    link.append_supplement("  这是用来检测 API 背后模型的工具  ")
+    assert link.raw_text == "https://example.com/a"
+    assert link.supplement() == "这是用来检测 API 背后模型的工具"
+    assert link.note() == "这是用来检测 API 背后模型的工具"
+    assert link.indexable_text() == "这是用来检测 API 背后模型的工具\n\nhttps://example.com/a"
+    assert (link.raw_text, link.kind, link.source_url, link.file_id, link.captured_at) == before
+
+    text = text_record("第一条笔记")
+    ready(text)
+    text.append_supplement("后来补充的内容")
+    assert text.note() == "后来补充的内容"
+    assert text.indexable_text() == "第一条笔记\n\n后来补充的内容"
+
+    text.append_supplement("再补一句")
+    assert text.supplement() == "后来补充的内容\n\n再补一句"
+    with pytest.raises(InvalidRecordError):
+        text.append_supplement("   ")
+
+
+def test_supplement_requires_ready_record_and_keeps_prior_checkpoints() -> None:
+    pending = text_record()
+    with pytest.raises(InvalidRecordError):
+        pending.request_reindex()
+    done = ready()
+    done.append_supplement("补充")
+    done.request_reindex()
+    assert done.status is ProcessingStatus.PENDING
+    assert done.checkpoints == {
+        Checkpoint.EXTRACTED,
+        Checkpoint.ENRICHED,
+        Checkpoint.REMINDERS_SCHEDULED,
+    }
+    done.start_processing()
+    done.mark_ready(NOW)
+    assert done.status is ProcessingStatus.READY
+
+
 def test_fallback_titles_by_kind() -> None:
     line = "第一行" + "很长" * 20
     assert text_record(line + "\n第二行").fallback_title() == line[:20]

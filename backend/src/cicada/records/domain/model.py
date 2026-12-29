@@ -1,4 +1,4 @@
-"""记录的领域模型：``Record``（原文不可变）、处理状态机、检查点、警告、标签规范化。
+"""记录的领域模型：``Record``（原文不可变、可追加补充内容）、处理状态机、检查点、警告、标签规范化。
 
 业务规则都写在 ``Record`` 的方法里，用例只负责编排（详细设计 §2）。只依赖标准库。
 """
@@ -26,6 +26,9 @@ MAX_TAG_CHARS = 12
 MAX_USER_TAGS = 10
 MAX_TITLE_CHARS = 200
 FALLBACK_TITLE_CHARS = 20
+MAX_SUPPLEMENT_CHARS = 20_000
+SUPPLEMENT_META_KEY = "supplement"
+"""``meta`` 里用户后来补充的内容（不改原文，只追加在附言后面并参与检索）。"""
 
 
 class RecordKind(StrEnum):
@@ -493,18 +496,28 @@ class Record:
         )
 
     def note(self) -> str:
-        """附言：链接类是原文去掉 URL，文件类是附言，文字类是空串。"""
+        """附言：链接类是原文去掉 URL，文件类是附言，文字类没有再附上后来补充的内容。"""
         if self.kind is RecordKind.TEXT:
-            return ""
-        if self.kind is RecordKind.LINK:
+            base = ""
+        elif self.kind is RecordKind.LINK:
             match = single_link(self.raw_text)
-            return match.note if match is not None else ""
-        return self.raw_text.strip()
+            base = match.note if match is not None else ""
+        else:
+            base = self.raw_text.strip()
+        supplement = self.supplement()
+        if not supplement:
+            return base
+        return f"{base}\n\n{supplement}" if base else supplement
+
+    def supplement(self) -> str:
+        """用户后来补充的内容（没有时为空串）；原文、正文和来源都不受影响。"""
+        value = self.meta.get(SUPPLEMENT_META_KEY)
+        return value if isinstance(value, str) else ""
 
     def indexable_text(self) -> str:
         """可检索文本：附言在前、正文在后，中间空一行；都为空时退回文件名。已规范化换行。"""
         if self.kind is RecordKind.TEXT:
-            parts = [self.content if self.content is not None else self.raw_text]
+            parts = [self.content if self.content is not None else self.raw_text, self.supplement()]
         else:
             parts = [self.note(), self.content or ""]
         text = normalize_text("\n\n".join(p for p in parts if p and p.strip()))
@@ -707,6 +720,19 @@ class Record:
         self.error = None
         self.process_attempts = 0
 
+    def request_reindex(self) -> None:
+        """用户补充内容后只重建检索索引：保留提取、加工、提醒检查点，回到 ``pending``。
+
+        Raises:
+            InvalidRecordError: 记录还没处理完成，不能补内容。
+        """
+        if self.status is not ProcessingStatus.READY:
+            raise InvalidRecordError("记录处理完成后才能补充内容")
+        self.status = ProcessingStatus.PENDING
+        self.error = None
+        self.process_attempts = 0
+        self.checkpoints.discard(Checkpoint.INDEXED)
+
     # -- 用户操作 -------------------------------------------------------------
 
     def edit(self, *, title: str | None = None, tags: Sequence[str] | None = None) -> list[str]:
@@ -733,6 +759,21 @@ class Record:
             self.tags_by_user = True
             changed.append("tags")
         return changed
+
+    def append_supplement(self, text: str) -> None:
+        """在已有记录的附言后追加一段补充内容；原文、类型、URL、文件和记下时间都不变。
+
+        Raises:
+            InvalidRecordError: 补充内容为空或超过上限。
+        """
+        cleaned = normalize_text(text)
+        if not cleaned:
+            raise InvalidRecordError("补充内容不能为空")
+        existing = self.supplement()
+        combined = f"{existing}\n\n{cleaned}" if existing else cleaned
+        if len(combined) > MAX_SUPPLEMENT_CHARS:
+            raise InvalidRecordError(f"补充内容不能超过 {MAX_SUPPLEMENT_CHARS} 字")
+        self.meta[SUPPLEMENT_META_KEY] = combined
 
     def fill_taken_at(self, taken_at: datetime) -> bool:
         """整理照片时从原文件 EXIF 补上拍摄时间：只对图片、只在为空时生效。返回是否改了。

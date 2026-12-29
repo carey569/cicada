@@ -8,7 +8,11 @@ import pytest
 from cicada.assistant.adapters.llm.codec import DataclassToolCodec, parse_arguments
 from cicada.assistant.app.core import TOOL_ORDER
 from cicada.assistant.app.kernel.tools import OMITTED, ToolArgumentError
-from cicada.assistant.app.tools.records import SaveRecordArgs, SearchRecordsArgs
+from cicada.assistant.app.tools.records import (
+    SaveRecordArgs,
+    SearchRecordsArgs,
+    UpdateRecordArgs,
+)
 from cicada.assistant.app.tools.reminders import CreateReminderArgs, UpdateReminderArgs
 from tests.assistant.fakes import Harness
 
@@ -98,6 +102,35 @@ CONTRACT: dict[str, dict[str, object]] = {
             "tags": {"type": "array", "items": {"type": "string", "maxLength": 20}, "maxItems": 5},
         },
         "required": ["text"],
+        "additionalProperties": False,
+    },
+    "update_record": {
+        "type": "object",
+        "properties": {
+            "id": {"type": "string", "pattern": "^[0-9]+$", "description": "记录 id"},
+            "append_note": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20000,
+                "description": (
+                    "追加到记录附言的补充内容（不改原文，会重新建立检索索引），"
+                    "保留用户给出的事实，不要改写"
+                ),
+            },
+            "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "新的标题（不填不改）",
+            },
+            "tags": {
+                "type": "array",
+                "items": {"type": "string", "maxLength": 20},
+                "maxItems": 10,
+                "description": "新的完整标签列表（替换原有标签；传空数组表示清空）",
+            },
+        },
+        "required": ["id"],
         "additionalProperties": False,
     },
     "create_reminder": {
@@ -211,6 +244,9 @@ def test_parse_valid_arguments() -> None:
     assert parse_arguments(SaveRecordArgs, '{"text": "记一下", "tags": ["a"]}') == SaveRecordArgs(
         text="记一下", tags=("a",)
     )
+    assert parse_arguments(
+        UpdateRecordArgs, '{"id": "7", "append_note": "用来验 API", "tags": []}'
+    ) == UpdateRecordArgs(id="7", append_note="用来验 API", tags=())
 
 
 def test_nullable_differs_from_omitted() -> None:

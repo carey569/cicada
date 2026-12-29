@@ -24,6 +24,7 @@ from cicada.reminders.module import build as build_reminders
 from tests.records.support import (
     RECORDS,
     RecordsHarness,
+    WebPage,
     enrichment,
     intent,
     make_jpeg,
@@ -152,6 +153,47 @@ async def test_agent_search_and_read_include_created_reminders(
         assert content.reminders[0].next_fire_at is None
         [hit] = [hit for hit in await search("黄山") if hit.record_id == record_id]
         assert hit.reminders == content.reminders
+
+
+async def test_agent_update_record_appends_note_and_reindexes(
+    settings: Settings, database: Database
+) -> None:
+    url = "https://example.com/lm"
+    async with records_app(settings) as h:
+        h.fetcher.results[url] = WebPage(final_url=url, text="", title="模型检测工具")
+        created = await h.create(url)
+        h.chat.script([enrichment("模型检测工具")])
+        assert await h.run_jobs() == []
+        record_id = int(created["id"])
+        assert h.fetcher.calls == [url]
+
+        update = export(h, "agent.update_record")
+        ref = await update(
+            record_id,
+            append_note="LM Fingerprint Detector，用来识别 API 背后接入的是哪个大模型",
+            title="模型指纹检测工具",
+            tags=["工具", "API"],
+        )
+        assert isinstance(ref, RecordRefView)
+        assert ref.record_id == record_id
+        assert ref.title == "模型指纹检测工具"
+        pending = await h.get(created["id"])
+        assert pending["status"] == "pending"
+        assert pending["title"] == "模型指纹检测工具"
+        assert pending["tags"] == ["工具", "api"]
+        assert pending["note"] == "LM Fingerprint Detector，用来识别 API 背后接入的是哪个大模型"
+        assert pending["rawText"] == url
+
+        assert await h.run_jobs() == []
+        # 只重建索引：不重新抓网页，也不重新调用加工模型
+        assert h.fetcher.calls == [url]
+        record = await h.get(created["id"])
+        assert record["status"] == "ready"
+        content = await export(h, "agent.read")(record_id)
+        assert content.note == pending["note"]
+        hits = await export(h, "agent.search")("Fingerprint")
+        assert [hit.record_id for hit in hits] == [record_id]
+        assert "Fingerprint" in hits[0].snippet
 
 
 async def test_data_export_dump(settings: Settings, database: Database) -> None:

@@ -494,6 +494,66 @@ async def test_save_record() -> None:
     }
 
 
+async def test_update_record() -> None:
+    record = StoredRecord(
+        "475",
+        "link",
+        "lm.ikale.io 网站链接",
+        "https://lm.ikale.io/",
+        NOW,
+    )
+    model = ScriptedChatModel(
+        [
+            Step(
+                tool_calls=[
+                    call(
+                        "u",
+                        "update_record",
+                        {
+                            "id": "475",
+                            "append_note": "LM Fingerprint Detector，用来检测 API 背后接入的模型",
+                            "title": "模型指纹检测工具",
+                            "tags": ["工具", "API"],
+                        },
+                    )
+                ]
+            ),
+            Step(text="已经补到 #475 了"),
+        ]
+    )
+    harness = Harness(model, records=[record])
+    run = await harness.ask(
+        "给 #475 补一句用途，标题改成模型指纹检测工具，标签加上工具和 API",
+        await harness.new_conversation(),
+    )
+    assert harness.records.updated == [
+        (
+            "475",
+            "LM Fingerprint Detector，用来检测 API 背后接入的模型",
+            "模型指纹检测工具",
+            ["工具", "API"],
+        )
+    ]
+    assert harness.tool_results(run.started.turn_id)[0] == {
+        "id": "475",
+        "status": "updated",
+        "note": "补充已保存，后台会重新建立检索索引",
+    }
+    assert "update_record" in BASE_PROMPT
+
+
+async def test_update_record_requires_a_field() -> None:
+    model = ScriptedChatModel(
+        [Step(tool_calls=[call("u", "update_record", {"id": "475"})]), Step(text="没改")]
+    )
+    harness = Harness(model, records=[StoredRecord("475", "link", "链接", "x", NOW)])
+    run = await harness.ask("改", await harness.new_conversation())
+    result = harness.tool_results(run.started.turn_id)[0]
+    assert result["error"] == "INVALID_ARGUMENT"
+    assert "至少" in str(result["message"])
+    assert harness.records.updated == []
+
+
 async def test_update_and_cancel_reminder() -> None:
     model = ScriptedChatModel(
         [

@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-14（HEIC 按图片处理；记录来源增加 photo_sync，见 iOS 相册同步设计）
+- 最后更新：2026-12-29（支持给已有记录追加补充内容，不改原文，触发后台重建检索索引）
 - 状态：评审中
 
 对应总方案 [§3、§4.2（records 部分）、§4.3、§4.6、§6.1](2026-12-07-cicada-design.md)，遵守 [详细设计索引与共用约定](2026-12-07-detailed-design-index.md) 和 [后端架构规范](../standards/2026-12-07-backend-architecture.md)。文中路径相对 `backend/src/cicada/records/`。
@@ -27,7 +27,7 @@
 | 术语 | 含义 |
 |---|---|
 | 原文（`raw_text`） | 用户输入的文字；对链接是含 URL 的整段输入，对文件类是上传时附的一句话。创建后不可改 |
-| 附言（note） | 原文里除了 URL 以外的部分（链接类），或文件的附言（文件类）。文字类记录没有附言 |
+| 附言（note） | 原文里除了 URL 以外的部分（链接类）、文件的附言（文件类），以及后来补充的内容（`meta.supplement`，所有类型都可以有）。文字类记录原始没有附言 |
 | 正文（`content`） | 加工流水线提取出的文字：转写稿、网页正文、OCR 文字、文档文字。派生数据，可以重算 |
 | 可检索文本 | 附言 + 正文，是分块和检索的对象（§8.1） |
 | 加工（enrichment） | 用 `fast` 角色为记录生成标题、摘要、标签和提醒意图 |
@@ -83,7 +83,7 @@ class Record:
     warnings: list[str] = field(default_factory=list)
     checkpoints: set[Checkpoint] = field(default_factory=set)
     process_attempts: int = 0
-    meta: dict[str, object] = field(default_factory=dict)
+    meta: dict[str, object] = field(default_factory=dict)  # supplement 等扩展信息
     idempotency_key: str | None = None
     created_at: datetime | None = None
     processed_at: datetime | None = None
@@ -98,8 +98,10 @@ class Record:
 |---|---|
 | `Record.capture_text(text, captured_at, origin, key)` | 工厂方法。识别纯链接（§6.2），决定 `kind` 和 `source_url` |
 | `Record.capture_file(file, caption, captured_at, origin, key)` | 工厂方法。按嗅探出的 MIME 决定 `kind`（§6.5） |
-| `note()` | 返回附言：链接类是原文去掉 URL；文件类是附言；文字类是空串 |
-| `indexable_text()` | 附言和正文按「附言在前」拼接，中间空一行；都为空时退回文件名 |
+| `note()` | 返回附言：链接类是原文去掉 URL；文件类是附言；文字类原始为空；有补充内容时接在末尾 |
+| `supplement()` | 返回用户后来补充的内容（`meta.supplement`，没有时为空串） |
+| `append_supplement(text)` | 追加补充内容（规范化换行，最多 20,000 字）；原文、正文、来源都不变 |
+| `indexable_text()` | 附言（含补充内容）和正文按「附言在前」拼接，文字类补充内容排在原文后；都为空时退回文件名 |
 | `start_processing()` | 只允许 `pending → processing`；`process_attempts += 1` |
 | `mark_extracted(content, source, meta_patch, warnings)` | 写正文，加检查点 `extracted` |
 | `apply_enrichment(e)` | 写标题、摘要、标签；`title_by_user` / `tags_by_user` 为真的字段不覆盖；加检查点 `enriched` |
@@ -107,6 +109,7 @@ class Record:
 | `mark_retryable_failure(err)` | `processing → pending`，记下 `error`，等任务队列退避重试 |
 | `mark_failed(err)` | `processing → failed`（永久错误，或最后一次尝试也失败） |
 | `request_retry()` | 只允许 `failed`，或 `ready` 且带可重试警告（§2.4）；否则抛 `RecordNotRetryableError`。清掉相应的检查点，回到 `pending`，`process_attempts` 归零 |
+| `request_reindex()` | 只允许 `ready`；保留 `extracted`、`enriched`、`reminders_scheduled` 检查点，清掉 `indexed`，回到 `pending`，只重建分块和检索索引 |
 | `edit(title=None, tags=None)` | 用户改标题 / 标签，置 `*_by_user = True`；标签规范化（§7.4） |
 | `delete(now)` | 写 `deleted_at`；已删除的记录再删不报错 |
 
@@ -495,12 +498,13 @@ class GetRecordQuery:
 
 ### 5.6 UpdateRecordTags
 
-改标题和 / 或标签（用例名沿用架构规范）。
+改标题、标签，或追加补充内容（用例名沿用架构规范；HTTP `PATCH` 仍只开放标题、标签，补充内容由助手的 `update_record` 工具使用）。
 
 1. 请求里出现 `rawText`、`content`、`kind`、`sourceUrl`、`file` → `RecordContentImmutableError`。
 2. `record.edit(title, tags)`，标签规范化（§7.4），最多 10 个。
-3. 重算第 0 块的标题标签分词（`update_head_chunk_labels`），不重算向量。
-4. 写事件 `records.record.updated {fields: ["title","tags"]}`。
+3. 有 `append_note` 时 `record.append_supplement(...)`（原文不变），`record.request_reindex()`，同一事务入队 `records.process`；流水线保留提取、加工、提醒检查点，只重新分块、嵌入和写检索索引。
+4. 重算第 0 块的标题标签分词（`update_head_chunk_labels`）；没有补充内容时不重算向量。
+5. 写事件 `records.record.updated {fields: ["title","tags"]}`（有补充时 `fields` 含 `note`）。
 
 ### 5.7 DeleteRecord
 
@@ -1147,7 +1151,7 @@ GET /api/v1/records?q=跑步&kind=text&kind=audio&tag=运动&since=2026-11-01T00
 | `records.record.created` | 创建成功（同一事务） | `{kind, origin, hasFile, offline}`（`offline`：`captured_at` 比创建时间早 1 分钟以上） |
 | `records.record.processed` | 阶段 8 提交时 | `{kind, contentChars, chunks, tags, remindersCreated, reminderSuggestions, warnings, durationMs, attempts}` |
 | `records.record.failed` | 最终失败时 | `{code, attempt}` |
-| `records.record.updated` | 用户改标题 / 标签 | `{fields, tagsBefore, tagsAfter}`（标签前后对比是 Phase 1 反馈调优的信号） |
+| `records.record.updated` | 用户改标题 / 标签 / 补充内容 | `{fields, tagsBefore, tagsAfter}`（`fields` 可能含 `note`；标签前后对比是 Phase 1 反馈调优的信号） |
 | `records.record.deleted` | 删除 | `{kind, remindersKept}` |
 
 `subject_type` 为 `record`，`subject_id` 为记录 ID 字符串。重试中途的临时失败不写事件，只写日志。

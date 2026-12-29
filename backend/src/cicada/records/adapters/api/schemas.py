@@ -149,7 +149,10 @@ class RecordOut(ApiModel):
     kind: Kind
     origin: Literal["capture", "chat", "photo_sync", "reflection"]
     raw_text: str = Field(description="原文（不可变）")
-    note: str = Field(description="附言：链接类是原文去掉 URL，文件类是上传时附的文字")
+    note: str = Field(
+        description="附言：链接类是原文去掉 URL，文件类是上传时附的文字；"
+        "通过对话补充的内容也会追加在这里（原文不变）"
+    )
     source_url: str | None
     file: FileOut | None
     title: str | None

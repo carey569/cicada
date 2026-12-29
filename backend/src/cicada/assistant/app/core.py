@@ -1,4 +1,4 @@
-"""Phase 0 的核心组件：7 个工具、5 个默认钩子、``base`` 提示片段、``clock`` 上下文提供者；
+"""Phase 0 的核心组件：8 个工具、5 个默认钩子、``base`` 提示片段、``clock`` 上下文提供者；
 以及可选的联网搜索（配置了搜索服务时注册）。
 
 工具的注册顺序就是发给模型的顺序（前缀缓存要求固定），改顺序等于改工具定义。
@@ -25,7 +25,12 @@ from .ports import (
     WebSearch,
 )
 from .prompts import BaseFragment, ClockProvider
-from .tools.records import get_record_tool, save_record_tool, search_records_tool
+from .tools.records import (
+    get_record_tool,
+    save_record_tool,
+    search_records_tool,
+    update_record_tool,
+)
 from .tools.reminders import (
     cancel_reminder_tool,
     create_reminder_tool,
@@ -39,6 +44,7 @@ TOOL_ORDER = (
     "get_record",
     "list_reminders",
     "save_record",
+    "update_record",
     "create_reminder",
     "update_reminder",
     "cancel_reminder",
@@ -64,6 +70,7 @@ def register_core(
     components.register_tool(get_record_tool(record_search))
     components.register_tool(list_reminders_tool(reminder_book))
     components.register_tool(save_record_tool(record_writer))
+    components.register_tool(update_record_tool(record_writer))
     components.register_tool(create_reminder_tool(reminder_book))
     components.register_tool(update_reminder_tool(reminder_book))
     components.register_tool(cancel_reminder_tool(reminder_book))

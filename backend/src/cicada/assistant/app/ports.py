@@ -190,6 +190,8 @@ class RecordContent:
     source_url: str | None
     reminders: tuple[RecordReminder, ...] = ()
     """由这条记录创建的提醒。"""
+    note: str = ""
+    """附言和用户后来补充的内容。"""
 
 
 @dataclass(frozen=True)
@@ -225,10 +227,21 @@ class RecordSearch(Protocol):
 
 
 class RecordWriter(Protocol):
-    """在对话里「记一下」。"""
+    """在对话里保存或修改已有记录。"""
 
     async def save_text(self, text: str, tags: Sequence[str] | None = None) -> RecordRef:
         """保存为一条文字记录（入队加工）。"""
+        ...
+
+    async def update(
+        self,
+        record_id: str,
+        *,
+        append_note: str | None = None,
+        title: str | None = None,
+        tags: Sequence[str] | None = None,
+    ) -> RecordRef:
+        """追加补充内容（不改原文），改标题或完整标签列表；没有给的不改。"""
         ...
 
 

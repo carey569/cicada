@@ -59,6 +59,8 @@ class RecordContentView:
     source_url: str | None
     reminders: tuple[RecordReminderView, ...] = ()
     """由这条记录创建的提醒。"""
+    note: str = ""
+    """附言和用户后来补充的内容。"""
 
 
 @dataclass(frozen=True)

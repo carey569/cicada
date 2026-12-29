@@ -3454,7 +3454,7 @@ export interface components {
       rawText: string;
       /**
        * Note
-       * @description 附言：链接类是原文去掉 URL，文件类是上传时附的文字
+       * @description 附言：链接类是原文去掉 URL，文件类是上传时附的文字；通过对话补充的内容也会追加在这里（原文不变）
        */
       note: string;
       /** Sourceurl */
@@ -3543,7 +3543,7 @@ export interface components {
       rawText: string;
       /**
        * Note
-       * @description 附言：链接类是原文去掉 URL，文件类是上传时附的文字
+       * @description 附言：链接类是原文去掉 URL，文件类是上传时附的文字；通过对话补充的内容也会追加在这里（原文不变）
        */
       note: string;
       /** Sourceurl */
@@ -4044,7 +4044,7 @@ export interface components {
       rawText: string;
       /**
        * Note
-       * @description 附言：链接类是原文去掉 URL，文件类是上传时附的文字
+       * @description 附言：链接类是原文去掉 URL，文件类是上传时附的文字；通过对话补充的内容也会追加在这里（原文不变）
        */
       note: string;
       /** Sourceurl */

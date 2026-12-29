@@ -2,7 +2,7 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-10
+- 最后更新：2026-12-29（新增 `update_record` 工具，支持给已有记录追加补充内容、改标题和标签）
 - 状态：评审中
 
 ## 1. 范围
@@ -14,7 +14,7 @@
 - 领域模型和数据表：会话、轮次、会话日志。
 - 会话日志：怎样从日志重建每一次模型请求，本轮注入内容的格式，历史截断。
 - agent 内核：循环、step / turn、钩子、工具注册、系统提示片段、组件注册（给 Phase 1 留口子）。
-- 7 个 MVP 工具的定义、执行逻辑和结果格式。
+- 8 个 MVP 工具的定义、执行逻辑和结果格式。
 - 基础系统提示词全文。
 - 对话流接口（SSE）、会话接口、错误码。
 - 异常处理和测试。
@@ -247,7 +247,7 @@ assistant/app/
     prompt.py              # PromptFragment、ContextProvider、PromptAssembler
     components.py          # AgentComponents：注册入口
     citations.py           # CitationTracker
-  tools/                   # 7 个 MVP 工具
+  tools/                   # 8 个 MVP 工具
   hooks/                   # 默认钩子：权限、用量、事件日志、标题
   start_turn.py            # 用例 StartTurn：校验、加锁、写用户消息
   run_turn.py              # 用例 RunTurn：驱动 AgentLoop，收尾
@@ -307,6 +307,8 @@ class RecordSearch(Protocol):
 
 class RecordWriter(Protocol):
     async def save_text(self, text: str, tags: Sequence[str] | None = None) -> RecordRef: ...
+    async def update(self, record_id: str, *, append_note: str | None = None,
+                     title: str | None = None, tags: Sequence[str] | None = None) -> RecordRef: ...
 
 
 class ReminderBook(Protocol):
@@ -519,7 +521,7 @@ class ToolSpec:
 
 `ToolCodec.definition()` 生成 OpenAI 格式的 `{"type": "function", "function": {"name", "description", "parameters"}}`，`parameters` 都带 `"additionalProperties": false`。时间参数要求带时区偏移：`ToolCodec` 校验时，不带偏移的时间按参数错误处理，不擅自按某个时区解释。
 
-### 5.2 七个工具
+### 5.2 八个工具
 
 下面的 JSON Schema 是模型实际看到的 `parameters`（由上述 dataclass 生成，这里写出来作为契约，测试会对比）。
 
@@ -617,6 +619,28 @@ class ToolSpec:
 
 执行：`RecordWriter.save_text(text, tags)`。结果：`{"id": "128", "status": "saved", "note": "已保存，后台会继续整理（标题、标签、提醒识别）"}`。保存的记录同样会走录入加工流水线，其中识别出的提醒由 records 负责创建。label：「正在保存记录」。
 
+**`update_record`**（WRITE_OWN）
+
+描述：「修改一条已有记录：用 append_note 追加补充内容（不改原文，追加在附言后并重新建立索引），或改 title、tags（tags 是完整的新标签列表）。只在用户明确要求修改某条已有记录时使用；不确定是哪条先用 search_records 查，别另存一条新记录。」
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {"type": "string", "pattern": "^[0-9]+$", "description": "记录 id"},
+    "append_note": {"type": "string", "minLength": 1, "maxLength": 20000,
+                    "description": "追加到记录附言的补充内容（不改原文，会重新建立检索索引），保留用户给出的事实，不要改写"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 200, "description": "新的标题（不填不改）"},
+    "tags": {"type": "array", "items": {"type": "string", "maxLength": 20}, "maxItems": 10,
+             "description": "新的完整标签列表（替换原有标签；传空数组表示清空）"}
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
+```
+
+执行：`RecordWriter.update(id, append_note=..., title=..., tags=...)`。除 `id` 外至少要有一个字段。补充内容存在 `meta.supplement`，不改原文；`records` 在后台只重建这条记录的分块和索引。结果：`{"id": "475", "status": "updated", "note": "补充已保存，后台会重新建立检索索引"}`（只改标题 / 标签时没有 `note`）。label：「正在修改记录 #{id}」。
+
 **`create_reminder`**（WRITE_OWN）
 
 描述：「创建提醒。只在用户明确要求提醒时使用。fire_at 是第一次提醒的时间；重复提醒再填 rrule。」
@@ -702,7 +726,7 @@ class ToolSpec:
 
 ### 5.4 联网搜索 `web_search`（2026-12-10 增加）
 
-有 DeepSeek 的 API Key（`DEEPSEEK_API_KEY`，和对话模型同一个）且 `CICADA_AGENT_WEB_SEARCH_ENABLED` 不为 false 时，在七个核心工具之后注册第八个工具 `web_search` 和提示片段 `web_search`（order 10）；不注册时模型看不到联网能力。
+有 DeepSeek 的 API Key（`DEEPSEEK_API_KEY`，和对话模型同一个）且 `CICADA_AGENT_WEB_SEARCH_ENABLED` 不为 false 时，在八个核心工具之后注册第九个工具 `web_search` 和提示片段 `web_search`（order 10）；不注册时模型看不到联网能力。
 
 - **接口**：DeepSeek Search API，`POST https://api.deepseek.com/v1/tools/search`，请求 `query`（1–128 字）、`count`（取 8）；响应 `results[]` 里取 `title`、`url`、`site_name`、`summary`（没有时用 `snippet`）、`date`。约 0.75 美元 / 千次成功请求，空结果和失败不计费。适配器 `adapters/deepseek_search.py`。
 - **为什么用独立的 Search API，不用对话接口里的内置工具 `deepseek_web_search`**：内置工具由 DeepSeek 服务端自己决定搜什么、读哪些网页，我们的循环看不到也管不了；要在会话日志里原样回传 `server_tool_calls`、处理 `annotations`，和现有的工具、思考模式、引用机制都要重新对接；它配套的 `deepseek_read_url` 会去访问任意网址，可能被网页里夹带的指令诱导把数据拼进网址带出去。独立 Search API 只是我们自己的一个普通工具，循环、日志、界面都不用改。
@@ -767,8 +791,11 @@ class ToolSpec:
 - 用户要提前提醒（「提前一个月、一周」「提前两小时」）时，在同一条提醒上填 advance（如 ["P30D", "P7D"]、["PT2H"]，「一个月」写 P30D），不要为每个提前量另建提醒；正式那次照常提醒。只要提前、不需要到时再提醒的，直接把 fire_at 设早。复述时按工具返回的 advance 说清楚哪几天会提前提醒；passed 为 true 的已经过了，不会补发，要如实说明。
 - 提醒不是记录：提到提醒时不要写 [#id] 引用，引用只用于记录。
 
-## 保存记录
+## 保存与修改记录
 - 用户说「记一下」「帮我记住」「存起来」时，用 save_record 保存。保留他给出的事实和数字，不要改写或补充。保存后告诉他已经存好。
+- 用户明确要求修改已有记录（补充用途、说明、改标题或标签）时，用 update_record，不要另存一条新记录。不确定是哪条时先用 search_records 确认。
+- 补内容用 append_note（追加到附言，不改原文；保存后后台会重新建立索引），保留用户给出的事实，不要改写。改标题用 title；改标签用 tags 并给出完整的新列表（空数组是清空）。没要求改的字段不要填。
+- 修改成功后简要说明改了什么；记录还在处理中时不能补内容，要如实告诉用户稍后再试。
 - 不要主动把对话内容存成记录。
 
 ## 安全

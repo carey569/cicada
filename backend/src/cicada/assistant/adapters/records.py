@@ -6,6 +6,7 @@ records 导出（都是 async 可调用对象，结果是 ``cicada.records.app.a
 - ``agent.search(query, *, kinds=None, since=None, until=None, limit=8) -> list[RecordHitView]``
 - ``agent.read(record_id, *, offset=0, max_chars=4000) -> RecordContentView``；不存在抛 ``RecordNotFoundError``
 - ``agent.capture_text(text, *, tags=None, origin="chat") -> RecordRefView``
+- ``agent.update_record(record_id, *, append_note=None, title=None, tags=None) -> RecordRefView``
 
 ``RecordHitView`` / ``RecordContentView`` 的 ``reminders`` 是由这条记录创建的提醒（``RecordReminderView``）；
 没有这个字段的旧版导出按「没有提醒」处理。
@@ -33,8 +34,11 @@ MODULE = "records"
 SEARCH = "agent.search"
 READ = "agent.read"
 CAPTURE = "agent.capture_text"
+UPDATE = "agent.update_record"
 NOT_FOUND_ERROR = "RecordNotFoundError"
 """records 的 ``cicada.records.domain.errors.RecordNotFoundError``（按类名识别）。"""
+INVALID_RECORD_ERROR = "InvalidRecordError"
+"""records 的 ``InvalidRecordError``（按类名识别）。"""
 
 
 class _ReminderView(Protocol):
@@ -123,6 +127,17 @@ class _CaptureFn(Protocol):
     ) -> _RefView: ...
 
 
+class _UpdateFn(Protocol):
+    async def __call__(
+        self,
+        record_id: int,
+        *,
+        append_note: str | None = None,
+        title: str | None = None,
+        tags: Sequence[str] | None = None,
+    ) -> _RefView: ...
+
+
 def _reminders(view: object) -> tuple[RecordReminder, ...]:
     """记录导出结果里的 ``reminders``（由这条记录创建的提醒）；没有这个字段时为空。"""
     items = cast(Sequence[_ReminderView], getattr(view, "reminders", ()))
@@ -143,6 +158,11 @@ def _reminders(view: object) -> tuple[RecordReminder, ...]:
 def is_record_not_found(err: BaseException) -> bool:
     """是不是 records 的 ``RecordNotFoundError``（含子类）。"""
     return any(cls.__name__ == NOT_FOUND_ERROR for cls in type(err).__mro__)
+
+
+def is_invalid_record(err: BaseException) -> bool:
+    """是不是 records 的 ``InvalidRecordError``（含子类）。"""
+    return any(cls.__name__ == INVALID_RECORD_ERROR for cls in type(err).__mro__)
 
 
 class RecordsAdapter:
@@ -205,10 +225,31 @@ class RecordsAdapter:
             created_at=view.created_at,
             source_url=view.source_url,
             reminders=_reminders(view),
+            note=getattr(view, "note", ""),
         )
 
     async def save_text(self, text: str, tags: Sequence[str] | None = None) -> RecordRef:
         """保存为一条文字记录（``origin = 'chat'``）。"""
         capture = cast(_CaptureFn, self._export(CAPTURE))
         ref = await capture(text, tags=tags, origin="chat")
+        return RecordRef(record_id=str(ref.record_id), kind=ref.kind, title=ref.title)
+
+    async def update(
+        self,
+        record_id: str,
+        *,
+        append_note: str | None = None,
+        title: str | None = None,
+        tags: Sequence[str] | None = None,
+    ) -> RecordRef:
+        """修改已有记录；记录不存在或参数不合法时转换成工具错误。"""
+        update = cast(_UpdateFn, self._export(UPDATE))
+        try:
+            ref = await update(int(record_id), append_note=append_note, title=title, tags=tags)
+        except Exception as err:
+            if is_record_not_found(err):
+                raise RecordNotFound(record_id) from err
+            if is_invalid_record(err):
+                raise ToolDomainError("INVALID_ARGUMENT", str(err)) from err
+            raise
         return RecordRef(record_id=str(ref.record_id), kind=ref.kind, title=ref.title)

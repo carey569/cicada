@@ -369,6 +369,7 @@ class FakeRecords:
         self.records = {r.record_id: r for r in records}
         self.searches: list[tuple[str, float]] = []
         self.saved: list[tuple[str, list[str] | None]] = []
+        self.updated: list[tuple[str, str | None, str | None, list[str] | None]] = []
         self.delay = 0.0
         self.fail_with: BaseException | None = None
         self.active = 0
@@ -426,6 +427,31 @@ class FakeRecords:
         self.saved.append((text, list(tags) if tags else None))
         self.records[record_id] = StoredRecord(record_id, "text", None, text, NOW)
         return RecordRef(record_id=record_id, kind="text", title=None)
+
+    async def update(
+        self,
+        record_id: str,
+        *,
+        append_note: str | None = None,
+        title: str | None = None,
+        tags: Sequence[str] | None = None,
+    ) -> RecordRef:
+        record = self.records.get(record_id)
+        if record is None:
+            raise RecordNotFound(record_id)
+        text = record.text
+        if append_note:
+            text = f"{text}\n\n{append_note}" if text else append_note
+        updated = replace(
+            record,
+            text=text,
+            title=title if title is not None else record.title,
+        )
+        self.records[record_id] = updated
+        self.updated.append(
+            (record_id, append_note, title, list(tags) if tags is not None else None)
+        )
+        return RecordRef(record_id=record_id, kind=updated.kind, title=updated.title)
 
 
 class FakeReminderBook:

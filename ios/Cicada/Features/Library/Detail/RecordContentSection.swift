@@ -32,7 +32,7 @@ struct RecordContentSection: View {
 
     var body: some View {
         kindSpecific
-        if record.kind != .text, !record.note.isEmpty {
+        if !record.note.isEmpty {
             Text("附言：\(record.note)")
                 .font(.subheadline)
                 .textSelection(.enabled)

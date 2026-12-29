@@ -1,4 +1,4 @@
-"""记录相关的三个工具：``search_records``、``get_record``（只读）、``save_record``（写）。"""
+"""记录相关的四个工具：``search_records``、``get_record``（只读）、``save_record``、``update_record``（写）。"""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -14,6 +14,7 @@ from ..kernel.tools import (
     MaxItems,
     Pattern,
     Range,
+    ToolArgumentError,
     ToolDomainError,
     ToolPermission,
     ToolResult,
@@ -65,6 +66,26 @@ class SaveRecordArgs:
 
     text: Annotated[str, Doc("要保存的内容，保留用户提供的事实，不要改写"), Length(1, 20000)]
     tags: Annotated[tuple[Annotated[str, Length(max=20)], ...] | None, MaxItems(5)] = None
+
+
+@dataclass(frozen=True)
+class UpdateRecordArgs:
+    """``update_record`` 的参数：除 ``id`` 外至少要有一个字段。"""
+
+    id: Annotated[str, Doc("记录 id"), Pattern("^[0-9]+$")]
+    append_note: Annotated[
+        str | None,
+        Doc(
+            "追加到记录附言的补充内容（不改原文，会重新建立检索索引），保留用户给出的事实，不要改写"
+        ),
+        Length(1, 20000),
+    ] = None
+    title: Annotated[str | None, Doc("新的标题（不填不改）"), Length(1, 200)] = None
+    tags: Annotated[
+        tuple[Annotated[str, Length(max=20)], ...] | None,
+        MaxItems(10),
+        Doc("新的完整标签列表（替换原有标签；传空数组表示清空）"),
+    ] = None
 
 
 def created_reminders(reminders: Sequence[RecordReminder], timezone: str) -> list[object]:
@@ -169,6 +190,8 @@ def get_record_tool(search: RecordSearch) -> ToolSpec:
             "nextOffset": next_offset,
             "totalLength": content.total_chars,
         }
+        if content.note:
+            payload["note"] = content.note
         if content.reminders:
             payload["remindersCreated"] = created_reminders(content.reminders, turn.timezone)
         snippet = text[:120]
@@ -223,5 +246,45 @@ def save_record_tool(writer: RecordWriter) -> ToolSpec:
         permission=ToolPermission.WRITE_OWN,
         label=lambda a: "正在保存记录",
         fallback_label="正在保存记录",
+        handler=handle,
+    )
+
+
+def update_record_tool(writer: RecordWriter) -> ToolSpec:
+    """``update_record``：补充已有记录的内容，或修改标题、标签。"""
+
+    async def handle(turn: TurnContext, args: UpdateRecordArgs) -> ToolResult:
+        if args.append_note is None and args.title is None and args.tags is None:
+            raise ToolArgumentError("除 id 外至少要给出 append_note、title、tags 中的一个")
+        ref = await writer.update(
+            args.id,
+            append_note=args.append_note,
+            title=args.title,
+            tags=list(args.tags) if args.tags is not None else None,
+        )
+        snippet = (args.append_note or "")[:120]
+        cited = CitationRef(
+            record_id=ref.record_id,
+            kind=ref.kind,
+            title=display_title(ref.title, snippet, ref.record_id),
+            snippet=snippet,
+            created_at=turn.started_at,
+        )
+        payload: dict[str, object] = {"id": ref.record_id, "status": "updated"}
+        if args.append_note is not None:
+            payload["note"] = "补充已保存，后台会重新建立检索索引"
+        return ToolResult(payload=payload, records=(cited,))
+
+    return make_tool(
+        name="update_record",
+        description=(
+            "修改一条已有记录：用 append_note 追加补充内容（不改原文，追加在附言后并重新建立索引），"
+            "或改 title、tags（tags 是完整的新标签列表）。只在用户明确要求修改某条已有记录时使用；"
+            "不确定是哪条先用 search_records 查，别另存一条新记录。"
+        ),
+        args_type=UpdateRecordArgs,
+        permission=ToolPermission.WRITE_OWN,
+        label=lambda a: f"正在修改记录 #{a.id}",
+        fallback_label="正在修改记录",
         handler=handle,
     )
