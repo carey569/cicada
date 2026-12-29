@@ -2,8 +2,8 @@
 
 - 作者：Claude Code（根据需求讨论起草）
 - 创建日期：2026-12-07
-- 最后更新：2026-12-10（提醒支持农历重复、提前提醒；问答可联网搜索）
-- 状态：评审中（v2：默认模型改为 DeepSeek，后期可自部署；agent 内核参考 DeepSeek Harness；语音转写改用火山引擎；worker 改为事件驱动；嵌入模型改为通义 text-embedding-v4（经讯飞 Venus）；接口和代码结构对齐 docs/standards 下的规范；语音转写再改为火山方舟 doubao-seed-2.0-mini，极速版保留为备选）
+- 最后更新：2026-12-29（语音转写改用豆包流式语音识别模型 2.0 `seed-asr-realtime-2.0`，WebSocket Realtime JSON 协议，1 元/小时）
+- 状态：评审中（v2：默认模型改为 DeepSeek，后期可自部署；agent 内核参考 DeepSeek Harness；语音转写改用火山引擎豆包流式语音识别 2.0，火山方舟和极速版保留为备选；worker 改为事件驱动；嵌入模型改为通义 text-embedding-v4（经讯飞 Venus）；接口和代码结构对齐 docs/standards 下的规范）
 - 范围：整体架构 + 六项能力设计 + 分阶段路线图；Phase 0（MVP）给到可直接开工的粒度
 - 外部事实核对日期：2026-12-07（DeepSeek API 文档、DeepSeek Harness 仓库）
 - 详细设计：各章落到实现粒度的设计见 [详细设计索引与共用约定](2026-12-07-detailed-design-index.md)
@@ -19,7 +19,7 @@
 | D1 | **模型适配层按协议划分，MVP 只实现 `openai-completions`**（OpenAI 兼容 Chat Completions），覆盖 DeepSeek 官方 API、后期自部署的 vLLM / SGLang，以及硅基流动、通义、Kimi、GLM 等；`anthropic-messages` 只留接口 | DeepSeek 官方和自部署走的都是 OpenAI 兼容协议，一个适配器就够；协议命名和 DeepSeek Harness 保持一致 | 用 LiteLLM，少写一些代码，但 DeepSeek 的思考模式、`reasoning_content` 回传这类细节要靠它跟进 |
 | D2 | **「记」和「问」分成两个入口** | 记录必须零延迟、零丢失，不能依赖一次 LLM 调用成功；问答需要多轮对话。两者混在一个框里靠意图识别，误判代价高（想记的被当问题回答，没存下来） | 单一输入框 + agent 判断意图 |
 | D3 | **PostgreSQL 一库多用**：结构化数据 + pgvector 向量 + 中文全文检索 + 任务队列；worker 由 `LISTEN/NOTIFY` + 截止时间唤醒，不轮询 | 单人使用，数据量在百万行以内；少一个 Redis/向量库，部署和备份都简单 | 引入 Redis + Celery、独立向量库 |
-| D4 | **默认全部用 DeepSeek，对话类角色统一用 `deepseek-flash`**：问答、录入加工、图片理解、反思都用它，靠思考开关和 effort 区分。语音转写用火山方舟上能听音频的对话模型 `doubao-seed-2-0-mini`（Chat Completions 的 `input_audio`，关闭思考，按 token 计费）；火山引擎豆包语音的「大模型录音文件识别（极速版）」保留为备选。向量化 DeepSeek 不提供，用讯飞 Venus 模型网关上的通义 `qwen/text-embedding-v4`（Qwen3 系列，取 1024 维），自部署时最先换掉它 | 你指定；国内直连、价格低（模型调用估算每月 10–20 元，语音转写每月不到 1 元，见 §12）；只有一个模型，自部署时只需部署一个对话模型（权重 MIT 协议开源），见 §5.4 | 问答质量不够时把 `agent` 角色改成 `deepseek-v4-pro`，只改配置 |
+| D4 | **默认全部用 DeepSeek，对话类角色统一用 `deepseek-flash`**：问答、录入加工、图片理解、反思都用它，靠思考开关和 effort 区分。语音转写用火山引擎豆包流式语音识别模型 2.0（`seed-asr-realtime-2.0`，WebSocket Realtime JSON 协议，按音频时长计费 1 元/小时，带分句时间戳）；火山方舟 `doubao-seed-2-0-mini` 和「大模型录音文件识别（极速版）」保留为备选。向量化 DeepSeek 不提供，用讯飞 Venus 模型网关上的通义 `qwen/text-embedding-v4`（Qwen3 系列，取 1024 维），自部署时最先换掉它 | 你指定；国内直连、价格低（模型调用估算每月 10–20 元，语音转写 1 元/小时，见 §12）；只有一个模型，自部署时只需部署一个对话模型（权重 MIT 协议开源），见 §5.4 | 问答质量不够时把 `agent` 角色改成 `deepseek-v4-pro`，只改配置 |
 | D5 | **从第一天就记录事件日志**（MVP 不实现自进化，但把原料攒起来） | 自进化需要历史数据，晚开始记录就要从零积累 | 等进化功能上线再开始记录 |
 | D6 | **agent 内核参考 DeepSeek Harness（DSH）的设计，用 Python 自己实现，不直接运行 DSH** | DSH 是 TypeScript/Node 运行时，Python SDK 只是起一个子进程、通过 JSON-RPC 调用它，自定义工具要写成 TypeScript 插件；它面向编程场景（shell、文件、沙箱），会话存在本地 JSONL，并且处于开发者预览，README 明确说会有不兼容变更。我们的工具全是读写自家数据库的业务工具，借鉴它的设计比把它嵌进来划算。具体借鉴了什么见 §4.4 | 直接用 DSH 做运行时，业务工具写成 TypeScript 插件 |
 
@@ -27,7 +27,7 @@
 
 1. **服务器和域名**：用你已有的大陆服务器和已备案的域名。Web Push 和 PWA 都要求 HTTPS，Caddy 会自动申请证书。DeepSeek、火山方舟、讯飞 Venus 都在国内，服务器直连即可。两点注意：Docker Hub 在大陆拉不动，部署前要配镜像加速（部署文档 §7.1）；安卓手机的 Web Push 要经过 Google 的推送服务 FCM，在大陆收不到，iPhone 走苹果的推送服务，可以正常收到。你用 iPhone 接收提醒，所以 Phase 0 不做备用提醒渠道；以后换安卓手机时再加（见 §13）。服务器为 2 核 4G 以上，80/443 端口空闲，由 Caddy 直接对外。
 2. **DeepSeek API Key**；**讯飞 Venus API Key**（只用于向量化，自部署嵌入模型后就不需要了）。都是国内直连，服务器不需要代理。
-3. **火山方舟 API Key**：在火山方舟控制台开通 `doubao-seed-2-0-mini`（语音转写用）。想换回豆包语音的「大模型录音文件识别（极速版）」时，另在豆包语音控制台开通（资源 ID `volc.bigasr.auc_turbo`），见 §5.2。
+3. **火山引擎豆包语音 API Key**：在豆包语音控制台开通「流式语音识别 2.0」（模型 `seed-asr-realtime-2.0`，1 元/小时），并创建 API Key（`VOLC_ASR_API_KEY`），见 §5.2。备选：火山方舟 `doubao-seed-2-0-mini` 或极速版录音文件识别（资源 ID `volc.bigasr.auc_turbo`）。
 
 ---
 
@@ -437,7 +437,7 @@ loop:
 | `vision` | 图片理解与 OCR、扫描 PDF | `deepseek-flash`（DeepSeek 目前只有它支持图片输入） |
 | `reflect` | Phase 1+ 的反思、画像汇总、技能生成（后台批量，不在乎延迟） | `deepseek-flash`，思考开，effort `max`，排在非高峰时段跑 |
 | `embedding` | 向量化 | `qwen/text-embedding-v4`（Qwen3 系列文本向量模型，取 1024 维），走讯飞 Venus 模型网关（OpenAI 兼容）。DeepSeek 不提供嵌入接口 |
-| `asr` | 语音转写 | 火山方舟上的 `doubao-seed-2-0-mini-260428`（能听音频的对话模型，用 Chat Completions 的 `input_audio` 转写，思考关；按 token 计费，费用极低）。备选：火山引擎豆包语音「大模型录音文件识别（极速版）」（按音频时长计费，带分句时间戳） |
+| `asr` | 语音转写 | 火山引擎豆包流式语音识别模型 2.0（`seed-asr-realtime-2.0`，WebSocket Realtime JSON 协议，按音频时长计费 1 元/小时，带分句时间戳）。备选：火山方舟 `doubao-seed-2-0-mini-260428`（按 token 计费）、豆包语音「大模型录音文件识别（极速版）」 |
 
 对话类角色默认都是 `deepseek-flash`，差别只在思考开关和 effort。之所以仍然分成四个角色，是为了以后能单独调整，比如只把 `agent` 升级到 `deepseek-v4-pro`，或只把 `fast` 换成本地小模型。
 
@@ -452,15 +452,20 @@ providers:
     api: openai-completions
     base_url: https://api.deepseek.com
     api_key: ${DEEPSEEK_API_KEY}
-  ark:                         # 火山方舟（OpenAI 兼容）：用能听音频的对话模型转写
-    api: openai-chat-audio     # Chat Completions + input_audio，按 token 计费
-    base_url: https://ark.cn-beijing.volces.com/api/v3
-    api_key: ${ARK_API_KEY}
-    extra_body: { thinking: { type: disabled } }   # 关闭思考
+  volcengine-asr-realtime:     # 火山引擎豆包语音「实时语音识别（WebSocket Realtime JSON 协议）」
+    api: volcengine-asr-realtime
+    base_url: wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime
+    api_key: ${VOLC_ASR_API_KEY}             # 控制台 > API Key 管理（X-Api-Key）
     models:
-      doubao-seed-2-0-mini-260428:
+      seed-asr-realtime-2.0:
         capabilities: { asr: true }
-        asr: { formats: [mp3, wav], max_seconds: 1200, max_bytes: 20971520, segment_seconds: 300 }
+        asr: { formats: [ogg_opus, mp3, wav], max_seconds: 7200, max_bytes: 104857600, segment_seconds: 300 }
+  # 备选：火山方舟（OpenAI 兼容）：用能听音频的对话模型转写
+  # ark:
+  #   api: openai-chat-audio     # Chat Completions + input_audio，按 token 计费
+  #   base_url: https://ark.cn-beijing.volces.com/api/v3
+  #   api_key: ${ARK_API_KEY}
+  #   extra_body: { thinking: { type: disabled } }   # 关闭思考
   # 备选：火山引擎「大模型录音文件识别（极速版）」，不是 OpenAI 兼容格式，单独适配
   # volcengine-asr:
   #   api: volcengine-asr
@@ -483,7 +488,7 @@ roles:
   reflect:   { provider: deepseek,    model: deepseek-flash,  thinking: true,  effort: max }
   embedding: { provider: venus,       model: qwen/text-embedding-v4, dimensions: 1024,
                query_instruction: "Given a question, retrieve the user's notes that answer it" }
-  asr:       { provider: ark,         model: doubao-seed-2-0-mini-260428 }
+  asr:       { provider: volcengine-asr-realtime, model: seed-asr-realtime-2.0 }
 ```
 
 协议名（`api`）沿用 DeepSeek Harness 的命名。启动时会调用各 provider 的 `/models` 接口，检查配置的模型是否还存在（DeepSeek 已经下线过 `deepseek-chat`、`deepseek-reasoner` 这类旧名字），不存在就在日志和「我」页面报警。
@@ -515,7 +520,14 @@ class TranscriptionProvider(Protocol):
 - **图片**：`{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,..."}}`，大图前端已压缩到长边 2048px。
 - **能力声明**：每个模型在配置里声明 `vision`、`thinking`、`json_mode` 等能力，调用前检查，避免把图片发给不支持的模型。
 
-**`openai-chat-audio` 适配器**（默认的语音转写：火山方舟上的 `doubao-seed-2-0-mini-260428`）：
+**`volcengine-asr-realtime` 适配器**（默认的语音转写：火山引擎「豆包流式语音识别模型 2.0」`seed-asr-realtime-2.0`）：
+
+- WebSocket 纯 JSON 文本帧协议：`wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime`，请求头 `X-Api-Key`（控制台 > API Key 管理）。
+- 流程：建连并记录握手头 `X-Tt-Logid` → 发送 `session.create`（`type: "transcription"`、`format: {type: "ogg"|"mp3"|"wav", rate: 16000}`、`model: "seed-asr-realtime-2.0"`、`delay: "high"`、`turn_detection: {type: "server_vad", silence_duration_ms: 800}`、`extension.request: {enable_itn, enable_punc}`，不传 `mode`）→ 收到 `session.created` → 分块发送 base64 `input_audio_buffer.append` → 发送 `session.close` → 等到 `session.closed` 结束。
+- 格式优先 `ogg_opus`（16 kHz 单声道 24 kbps，体积最小），同时支持 `mp3`、`wav`；超过 5 分钟（`segment_seconds`）由 records 无损切段，避免长音频单次连接重传成本。
+- 结果：按 `previous_item_id` 顺序拼合所有 `conversation.item.input_audio_transcription.completed` 事件为全文和带毫秒时间戳的分句（`speech_started` / `speech_stopped`）；音频时长取 `usage.audio_duration_ms`（静音时无转写事件，返回空文本，时长由路由层用 ffprobe 值补齐）。按音频时长计费（1 元/小时）。
+
+**`openai-chat-audio` 适配器**（备选：火山方舟上的 `doubao-seed-2-0-mini-260428`）：
 
 - 一次非流式请求 `POST https://ark.cn-beijing.volces.com/api/v3/chat/completions`：一条用户消息里放音频（`{"type": "input_audio", "input_audio": {"data": "<base64>", "format": "mp3"}}`）和转写指令（逐字转写、只输出结果；没有人声时只输出 `[无语音]`）；provider 配置的 `extra_body` 原样合并进请求体，方舟用 `thinking: {type: disabled}` 关闭思考。
 - 格式只能是 mp3 / wav（方舟实测 ogg 返回 400），records 按模型配置的 `formats` 转成 16 kHz 单声道 32 kbps 的 mp3。单次请求的时长上限文档里没查到，超过 5 分钟（`segment_seconds`）的录音由 records 用 ffmpeg 切段、逐段转写后拼接。

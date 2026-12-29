@@ -116,8 +116,8 @@ vi .env
 | `CICADA_VAPID_SUBJECT` | `mailto:自己的邮箱` | 是 |
 | `DEEPSEEK_API_KEY` | DeepSeek 开放平台的 API Key | 是 |
 | `VENUS_API_KEY` | 讯飞 Venus 模型网关的 API Key（向量化用，模型 `qwen/text-embedding-v4`） | 是 |
-| `ARK_API_KEY` | 火山方舟的 API Key（语音转写用，模型 `doubao-seed-2-0-mini-260428`；在方舟控制台开通该模型） | 是 |
-| `VOLC_ASR_API_KEY`、`VOLC_ASR_APP_ID`、`VOLC_ASR_ACCESS_TOKEN` | 备选：改用火山引擎豆包语音「大模型录音文件识别（极速版）」时才填（新版控制台填 API Key，旧版控制台填 APP ID + Access Token，二选一），同时要在 `models.yaml` 里启用 `volcengine-asr` 并把 `asr` 角色指过去 | 否 |
+| `VOLC_ASR_API_KEY` | 火山引擎豆包语音的 API Key（语音转写用，模型 `seed-asr-realtime-2.0`「流式语音识别模型 2.0」，按量 1 元/小时；在豆包语音控制台开通「流式语音识别 2.0」并在 API Key 管理页面创建） | 是 |
+| `ARK_API_KEY`、`VOLC_ASR_APP_ID`、`VOLC_ASR_ACCESS_TOKEN` | 备选：改用火山方舟 `doubao-seed-2-0-mini` 或火山引擎旧版控制台「录音文件识别（极速版）」时才填，同时要在 `models.yaml` 里启用对应 provider 并把 `asr` 角色指过去 | 否 |
 | `CICADA_AGENT_WEB_SEARCH_ENABLED` | 问答能否联网搜索，默认 `true`。联网搜索调用 DeepSeek Search API，用的就是 `DEEPSEEK_API_KEY`（约 0.75 美元 / 千次，失败和空结果不计费） | 否 |
 | `BACKUP_*`、`DISK_ALERT_PERCENT` | 见第 6 节，先保持默认 | 否 |
 

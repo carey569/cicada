@@ -4,8 +4,8 @@ ffprobe 读输出的时长；时长超过切段长度时用 ffmpeg 的 segment �
 
 | 格式 | 编码 |
 |---|---|
-| ``mp3`` | libmp3lame 32 kbps（火山方舟；20 分钟约 4.8 MB） |
-| ``ogg_opus`` | libopus 24 kbps、``-application voip``（火山引擎极速版；20 分钟约 3.6 MB） |
+| ``mp3`` | libmp3lame 32 kbps（火山方舟 / 火山引擎；20 分钟约 4.8 MB） |
+| ``ogg_opus`` | libopus 24 kbps、``-application voip``（火山引擎实时 / 极速版首选；20 分钟约 3.6 MB） |
 | ``wav`` | 16 位 PCM（约 1.9 MB / 分钟，只在模型不支持前两种时用） |
 
 只检查输出文件的时长：Chrome 的 MediaRecorder 生成的 webm 头里没有时长，ffprobe 对输入会返回 ``N/A``。

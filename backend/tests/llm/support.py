@@ -17,6 +17,8 @@ from tests.fakes import FakeClock
 DEEPSEEK = "https://api.deepseek.com"
 SILICONFLOW = "https://api.siliconflow.cn/v1"
 VOLC_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash"
+VOLC_REALTIME_URL = "wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime"
+VOLC_REALTIME_MODEL = "seed-asr-realtime-2.0"
 ARK = "https://ark.cn-beijing.volces.com/api/v3"
 ARK_MODEL = "doubao-seed-2-0-mini-260428"
 ENV = {
@@ -134,6 +136,38 @@ def raw_config(**overrides: Any) -> dict[str, Any]:
         },
     }
     config.update(overrides)
+    return config
+
+
+def volc_realtime_raw_config(**asr_spec: Any) -> dict[str, Any]:
+    """``raw_config()`` 加上豆包实时语音识别 2.0（``volcengine-asr-realtime``），``asr`` 角色改用它。"""
+    config = raw_config()
+    config["providers"]["volcengine-asr-realtime"] = {
+        "api": "volcengine-asr-realtime",
+        "base_url": VOLC_REALTIME_URL,
+        "api_key": "${VOLC_ASR_API_KEY}",
+        "models": {
+            VOLC_REALTIME_MODEL: {
+                "capabilities": {"asr": True},
+                "asr": {
+                    "formats": ["ogg_opus", "mp3", "wav"],
+                    "max_seconds": 7200,
+                    "max_bytes": 1000,
+                    "segment_seconds": 300,
+                    **asr_spec,
+                },
+                "pricing": "volc-asr-realtime-2-0",
+            }
+        },
+    }
+    config["pricing"]["tables"]["volc-asr-realtime-2-0"] = {
+        "unit": "per_audio_hour",
+        "flat": {"audio_hour": 1},
+    }
+    config["roles"]["asr"] = {
+        "provider": "volcengine-asr-realtime",
+        "model": VOLC_REALTIME_MODEL,
+    }
     return config
 
 

@@ -7,7 +7,14 @@ import pytest
 
 from cicada.platform.llm.pricing import PriceBook, compute_cost, is_peak, next_off_peak
 from cicada.platform.llm.types import Usage
-from tests.llm.support import ARK_MODEL, ark_raw_config, load, raw_config
+from tests.llm.support import (
+    ARK_MODEL,
+    VOLC_REALTIME_MODEL,
+    ark_raw_config,
+    load,
+    raw_config,
+    volc_realtime_raw_config,
+)
 
 BEIJING = timezone(timedelta(hours=8))
 CONFIG = load()
@@ -127,6 +134,17 @@ def test_embedding_and_asr_cost() -> None:
     assert book.cost("volcengine-asr", "bigmodel", "asr", peak=False, audio_ms=600_000) == Decimal(
         "0.750000"
     )
+
+
+def test_volc_realtime_asr_cost() -> None:
+    """豆包流式语音识别 2.0 按音频时长计费（1 元/小时）。"""
+    book = PriceBook(load(volc_realtime_raw_config()))
+    assert book.cost(
+        "volcengine-asr-realtime", VOLC_REALTIME_MODEL, "asr", peak=False, audio_ms=3_600_000
+    ) == Decimal("1.000000")
+    assert book.cost(
+        "volcengine-asr-realtime", VOLC_REALTIME_MODEL, "asr", peak=True, audio_ms=180_000
+    ) == Decimal("0.050000")
 
 
 def test_token_priced_asr_cost() -> None:

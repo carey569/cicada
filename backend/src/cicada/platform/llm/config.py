@@ -23,13 +23,20 @@ from pydantic import (
     HttpUrl,
     SecretStr,
     ValidationError,
+    WebsocketUrl,
     model_validator,
 )
 
 from cicada.platform.llm.errors import ModelsConfigError
 from cicada.platform.llm.types import CHAT_ROLES, ModelCapabilities
 
-ApiName = Literal["openai-completions", "openai-chat-audio", "volcengine-asr", "fake"]
+ApiName = Literal[
+    "openai-completions",
+    "openai-chat-audio",
+    "volcengine-asr",
+    "volcengine-asr-realtime",
+    "fake",
+]
 ThinkingStyle = Literal["deepseek", "none"]
 Effort = Literal["low", "high", "max"]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -115,8 +122,8 @@ class ProviderConfig(_ConfigModel):
     """一个模型服务。"""
 
     api: ApiName
-    base_url: HttpUrl | None = None
-    """``fake`` 不需要；其它 api 被角色引用时必填。"""
+    base_url: HttpUrl | WebsocketUrl | None = None
+    """``fake`` 不需要；其它 api 被角色引用时必填（``volcengine-asr-realtime`` 用 ``ws/wss``，其它用 ``http/https``）。"""
     api_key: SecretStr | None = None
     app_key: SecretStr | None = None
     """仅 volcengine-asr 旧版控制台（APP ID）。"""
@@ -348,9 +355,14 @@ def _check_asr_role(config: ModelsConfig) -> list[str]:
         return [f"roles.asr: 模型 {role.model!r} 没有在 providers.{role.provider} 里声明"]
     problems: list[str] = []
     where = f"roles.asr（{role.provider}/{role.model}）"
-    if provider.api not in ("volcengine-asr", "openai-chat-audio", "fake"):
+    if provider.api not in (
+        "volcengine-asr-realtime",
+        "volcengine-asr",
+        "openai-chat-audio",
+        "fake",
+    ):
         problems.append(
-            f"{where}: 语音角色的 provider 必须是 volcengine-asr 或 openai-chat-audio，"
+            f"{where}: 语音角色的 provider 必须是 volcengine-asr-realtime、volcengine-asr 或 openai-chat-audio，"
             f"实际 {provider.api}"
         )
     if not spec.capabilities.asr:
@@ -374,6 +386,17 @@ def _check_asr_role(config: ModelsConfig) -> list[str]:
             )
         if not provider.resource_id:
             problems.append(f"providers.{role.provider}: 缺少 resource_id")
+    if provider.api == "volcengine-asr-realtime":
+        if provider.api_key is None:
+            problems.append(f"providers.{role.provider}: volcengine-asr-realtime 必须配置 api_key")
+        if provider.app_key is not None or provider.access_key is not None:
+            problems.append(
+                f"providers.{role.provider}: volcengine-asr-realtime 只使用 api_key（X-Api-Key），不需要 app_key / access_key"
+            )
+        if provider.resource_id is not None:
+            problems.append(
+                f"providers.{role.provider}: volcengine-asr-realtime 不使用 resource_id"
+            )
     return problems
 
 
@@ -413,6 +436,14 @@ def reference_problems(config: ModelsConfig) -> list[str]:
     for name, declared in config.providers.items():
         if declared.extra_body is not None and declared.api != "openai-chat-audio":
             problems.append(f"providers.{name}: extra_body 只用于 openai-chat-audio")
+        if declared.base_url is not None and declared.api != "fake":
+            scheme = declared.base_url.scheme
+            if declared.api == "volcengine-asr-realtime" and scheme not in ("ws", "wss"):
+                problems.append(
+                    f"providers.{name}: volcengine-asr-realtime 的 base_url 必须是 ws:// 或 wss://"
+                )
+            elif declared.api != "volcengine-asr-realtime" and scheme not in ("http", "https"):
+                problems.append(f"providers.{name}: base_url 必须是 http:// 或 https://")
     for name in sorted(config.roles.referenced_providers()):
         provider = config.providers.get(name)
         if provider is not None and provider.api != "fake" and provider.base_url is None:

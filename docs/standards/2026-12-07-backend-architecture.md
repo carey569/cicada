@@ -83,7 +83,7 @@ src/cicada/
   identity/                  # 单用户登录
   platform/
     config.py  logging.py  api.py  db.py   # 同上
-    llm/                     # 模型网关：openai-completions、volcengine-asr 客户端，按角色路由，用量与计费
+    llm/                     # 模型网关：openai-completions、volcengine-asr-realtime / volcengine-asr / openai-chat-audio 客户端，按角色路由，用量与计费
     jobs.py                  # 基于 PostgreSQL 的任务队列：入队、SKIP LOCKED 认领、退避重试
     wakeup.py                # LISTEN/NOTIFY + 截止时间的唤醒循环，不轮询（设计方案 §4.9）
     events.py                # 事件日志（追加写）

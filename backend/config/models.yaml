@@ -53,20 +53,33 @@ providers:
   #         batch_size: 16
   #       pricing: qwen3-embedding-8b
 
-  ark:                              # 火山方舟（OpenAI 兼容协议）；语音转写用能听音频的豆包 Seed 对话模型
-    api: openai-chat-audio          # Chat Completions + input_audio 转写，按 token 计费
-    base_url: https://ark.cn-beijing.volces.com/api/v3
-    api_key: ${ARK_API_KEY}
-    extra_body: { thinking: { type: disabled } }   # 转写不需要思考：更快、更省
-    timeout_s: 300                  # 非流式，一段 5 分钟的音频要等模型把整段文字写完
+  volcengine-asr-realtime:          # 火山引擎豆包语音「实时语音识别（WebSocket Realtime JSON 协议）」
+    api: volcengine-asr-realtime
+    base_url: wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime
+    api_key: ${VOLC_ASR_API_KEY}    # 控制台 > API Key 管理（X-Api-Key）
+    timeout_s: 120                  # 两次读之间的最长等待（服务端流式返回事件）
     max_concurrency: 2
     models:
-      doubao-seed-2-0-mini-260428:  # 上下文 262144；输入支持音频（实测 mp3、wav 可用，ogg 返回 400）
+      seed-asr-realtime-2.0:        # 豆包流式语音识别模型 2.0（标准转写，VAD 自动分句，带分句时间戳）
         capabilities: { asr: true }
-        # 单次请求的时长、大小上限文档里没查到：max_seconds 按 records 的 20 分钟上限声明，
-        # 稳妥起见超过 5 分钟由 records 切段逐段转写（约 10 token / 秒音频）
-        asr: { formats: [mp3, wav], max_seconds: 1200, max_bytes: 20971520, segment_seconds: 300 }
-        pricing: ark-doubao-seed-2-0-mini
+        # 服务端单会话上限 8 小时；超过 5 分钟由 records 无损切段，降低单次长传重试成本
+        asr: { formats: [ogg_opus, mp3, wav], max_seconds: 7200, max_bytes: 104857600, segment_seconds: 300 }
+        pricing: volc-asr-realtime-2-0
+
+  # 备选：火山方舟（OpenAI 兼容协议）；语音转写用能听音频的豆包 Seed 对话模型（按 token 计费）。
+  # 启用时取消注释，把 roles.asr 改成 { provider: ark, model: doubao-seed-2-0-mini-260428, enable_itn: true, enable_punc: true }。
+  # ark:
+  #   api: openai-chat-audio          # Chat Completions + input_audio 转写，按 token 计费
+  #   base_url: https://ark.cn-beijing.volces.com/api/v3
+  #   api_key: ${ARK_API_KEY}
+  #   extra_body: { thinking: { type: disabled } }   # 转写不需要思考：更快、更省
+  #   timeout_s: 300                  # 非流式，一段 5 分钟的音频要等模型把整段文字写完
+  #   max_concurrency: 2
+  #   models:
+  #     doubao-seed-2-0-mini-260428:  # 上下文 262144；输入支持音频（实测 mp3、wav 可用，ogg 返回 400）
+  #       capabilities: { asr: true }
+  #       asr: { formats: [mp3, wav], max_seconds: 1200, max_bytes: 20971520, segment_seconds: 300 }
+  #       pricing: ark-doubao-seed-2-0-mini
 
   # 备选：火山引擎豆包语音「大模型录音文件识别（极速版）」，按音频时长计费，带分句时间戳。
   # 启用时取消注释，把 roles.asr 改成 { provider: volcengine-asr, model: bigmodel, enable_itn: true, enable_punc: true }。
@@ -94,7 +107,7 @@ roles:
   reflect:   { provider: deepseek, model: deepseek-flash, thinking: true,  effort: max,  max_output_tokens: 16384, timeout_s: 300 }
   embedding: { provider: venus, model: qwen/text-embedding-v4, dimensions: 1024,
                query_instruction: "Given a question, retrieve the user's notes that answer it" }
-  asr:       { provider: ark, model: doubao-seed-2-0-mini-260428, enable_itn: true, enable_punc: true }
+  asr:       { provider: volcengine-asr-realtime, model: seed-asr-realtime-2.0, enable_itn: true, enable_punc: true }
 
 pricing:
   currency: CNY
@@ -121,7 +134,10 @@ pricing:
     qwen3-embedding-8b:             # 备选（硅基流动）
       unit: per_million_tokens
       flat: { input: 0.29 }
-    ark-doubao-seed-2-0-mini:
+    volc-asr-realtime-2-0:
+      unit: per_audio_hour
+      flat: { audio_hour: 1 }       # 豆包流式语音识别模型 2.0（按量价 1 元/小时）
+    ark-doubao-seed-2-0-mini:       # 备选（火山方舟）
       unit: per_million_tokens
       flat: { input: 0.2, output: 2 } # 2026 年公开报道的 32k 以内价格，以火山方舟控制台为准
     volc-asr-flash:                 # 备选（火山引擎极速版）

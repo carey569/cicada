@@ -9,7 +9,14 @@ import pytest
 from cicada.platform.llm.config import load_models_config, parse_models_config
 from cicada.platform.llm.errors import ModelsConfigError
 from cicada.platform.llm.testing import FAKE_MODELS_CONFIG
-from tests.llm.support import ARK_MODEL, ENV, ark_raw_config, raw_config
+from tests.llm.support import (
+    ENV,
+    VOLC_REALTIME_MODEL,
+    VOLC_REALTIME_URL,
+    ark_raw_config,
+    raw_config,
+    volc_realtime_raw_config,
+)
 
 BACKEND = Path(__file__).resolve().parents[2]
 
@@ -30,24 +37,24 @@ def test_production_config_loads_with_keys() -> None:
     assert config.roles.embedding.provider == "venus"
     assert config.roles.embedding.model == "qwen/text-embedding-v4"
     assert config.roles.embedding.dimensions == 1024
-    assert config.roles.asr.provider == "ark"
-    assert config.roles.asr.model == ARK_MODEL
+    assert config.roles.asr.provider == "volcengine-asr-realtime"
+    assert config.roles.asr.model == VOLC_REALTIME_MODEL
     deepseek = config.providers["deepseek"]
     assert str(deepseek.base_url) == "https://api.deepseek.com/"
     assert deepseek.api_key is not None
     assert deepseek.api_key.get_secret_value() == "sk-deepseek-test"
     assert deepseek.reasoning_passback is True
-    ark = config.providers["ark"]
-    assert ark.api == "openai-chat-audio"
-    assert str(ark.base_url) == "https://ark.cn-beijing.volces.com/api/v3"
-    assert ark.api_key is not None
-    assert ark.api_key.get_secret_value() == "ark-test-key"
-    assert ark.extra_body == {"thinking": {"type": "disabled"}}
-    asr = ark.models[ARK_MODEL].asr
+    realtime = config.providers["volcengine-asr-realtime"]
+    assert realtime.api == "volcengine-asr-realtime"
+    assert str(realtime.base_url) == VOLC_REALTIME_URL
+    assert realtime.api_key is not None
+    assert realtime.api_key.get_secret_value() == "volc-test-key"
+    asr = realtime.models[VOLC_REALTIME_MODEL].asr
     assert asr is not None
-    assert asr.formats == ["mp3", "wav"]
-    assert (asr.max_seconds, asr.segment_seconds) == (1200, 300)
-    assert ark.models[ARK_MODEL].pricing == "ark-doubao-seed-2-0-mini"
+    assert asr.formats == ["ogg_opus", "mp3", "wav"]
+    assert (asr.max_seconds, asr.segment_seconds) == (7200, 300)
+    assert realtime.models[VOLC_REALTIME_MODEL].pricing == "volc-asr-realtime-2-0"
+    assert "ark" not in config.providers  # 备选，默认注释掉
     assert "volcengine-asr" not in config.providers  # 备选，默认注释掉
     assert loaded.warnings == []
 
@@ -55,9 +62,15 @@ def test_production_config_loads_with_keys() -> None:
 def test_production_config_without_keys_fails() -> None:
     with pytest.raises(ModelsConfigError, match="DEEPSEEK_API_KEY"):
         load_models_config(BACKEND / "config" / "models.yaml", {})
-    without_ark = {k: v for k, v in ENV.items() if k != "ARK_API_KEY"}
-    with pytest.raises(ModelsConfigError, match="ARK_API_KEY"):
-        load_models_config(BACKEND / "config" / "models.yaml", without_ark)
+    without_volc = {k: v for k, v in ENV.items() if k != "VOLC_ASR_API_KEY"}
+    with pytest.raises(ModelsConfigError, match="VOLC_ASR_API_KEY"):
+        load_models_config(BACKEND / "config" / "models.yaml", without_volc)
+
+
+def test_volc_realtime_asr_config_is_accepted() -> None:
+    loaded = parse_models_config(volc_realtime_raw_config(), ENV)
+    assert loaded.config.roles.asr.provider == "volcengine-asr-realtime"
+    assert loaded.warnings == []
 
 
 def test_ark_asr_config_is_accepted() -> None:
@@ -132,7 +145,7 @@ DS_CAPS = "providers/deepseek/models/deepseek-flash/capabilities"
         (_set("roles/embedding/dimensions", 512), "dimensions 必须是 1024"),
         (
             _set("roles/asr", {"provider": "deepseek", "model": "deepseek-flash"}),
-            "必须是 volcengine-asr 或 openai-chat-audio",
+            "必须是 volcengine-asr-realtime、volcengine-asr 或 openai-chat-audio",
         ),
         (_set("providers/deepseek/extra_body", {"x": 1}), "extra_body 只用于 openai-chat-audio"),
         (
@@ -226,6 +239,28 @@ def test_peak_window_order_is_validated() -> None:
 def test_ark_rejects_formats_it_cannot_take() -> None:
     raw = ark_raw_config(formats=["ogg_opus", "mp3"])
     assert "openai-chat-audio 只支持 wav、mp3，formats 里有 ogg_opus" in problems_of(raw)
+
+
+def test_volc_realtime_static_checks() -> None:
+    no_key = volc_realtime_raw_config()
+    del no_key["providers"]["volcengine-asr-realtime"]["api_key"]
+    assert "必须配置 api_key" in problems_of(no_key)
+
+    http_url = volc_realtime_raw_config()
+    http_url["providers"]["volcengine-asr-realtime"]["base_url"] = "https://example.com/realtime"
+    assert "base_url 必须是 ws:// 或 wss://" in problems_of(http_url)
+
+    ws_for_http = raw_config()
+    ws_for_http["providers"]["deepseek"]["base_url"] = "wss://api.deepseek.com"
+    assert "base_url 必须是 http:// 或 https://" in problems_of(ws_for_http)
+
+    with_old_creds = volc_realtime_raw_config()
+    with_old_creds["providers"]["volcengine-asr-realtime"]["app_key"] = "app"
+    assert "只使用 api_key" in problems_of(with_old_creds)
+
+    with_res_id = volc_realtime_raw_config()
+    with_res_id["providers"]["volcengine-asr-realtime"]["resource_id"] = "volc.seedasr.sauc"
+    assert "不使用 resource_id" in problems_of(with_res_id)
 
 
 def _volc_with_all_key_refs() -> dict[str, Any]:

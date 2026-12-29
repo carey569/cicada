@@ -17,7 +17,7 @@
 |---|---|---|---|
 | [平台层](2026-12-07-platform-detailed-design.md) | §2、§4.8、§4.9、§6.3 | `platform/`：配置、日志、统一响应、数据库与迁移、任务队列、worker 唤醒、事件日志、文件存储、可观测 | Phase 0 |
 | [鉴权与安全](2026-12-07-identity-security-detailed-design.md) | §1.3、§4.7、§13 | `identity` 领域；CSRF、限流、SSRF、提示注入、文件下载安全 | Phase 0 |
-| [模型层](2026-12-07-model-layer-detailed-design.md) | §5 | `platform/llm`：角色路由、openai-completions、openai-chat-audio（语音转写）、volcengine-asr（备选）、嵌入、用量计费、能力声明 | Phase 0 |
+| [模型层](2026-12-07-model-layer-detailed-design.md) | §5 | `platform/llm`：角色路由、openai-completions、volcengine-asr-realtime（默认语音转写）、openai-chat-audio / volcengine-asr（备选）、嵌入、用量计费、能力声明 | Phase 0 |
 | [记录与检索](2026-12-07-records-detailed-design.md) | §3、§4.3、§4.6 | `records` 领域：录入、加工流水线、分块、向量化、混合检索 | Phase 0 |
 | [问答 agent](2026-12-07-assistant-agent-detailed-design.md) | §4.4 | `assistant` 领域：会话日志、agent 循环、钩子、工具、提示词、SSE | Phase 0 |
 | [提醒与推送](2026-12-07-reminders-notifications-detailed-design.md) | §4.5 | `reminders`、`notifications` 领域 | Phase 0 |

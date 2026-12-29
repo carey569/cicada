@@ -23,6 +23,7 @@ from cicada.platform.llm.openai_completions.embedding import OpenAICompatEmbeddi
 from cicada.platform.llm.providers import ChatProvider, EmbeddingProvider, TranscriptionProvider
 from cicada.platform.llm.retry import RetryPolicy
 from cicada.platform.llm.volcengine_asr import VolcengineFlashASR
+from cicada.platform.llm.volcengine_asr_realtime import VolcengineRealtimeASR
 
 
 class DefaultProviderFactory:
@@ -77,6 +78,8 @@ class DefaultProviderFactory:
         """语音转写适配器。"""
         if config.api == "fake":
             return FakeTranscriptionProvider(name)
+        if config.api == "volcengine-asr-realtime":
+            return VolcengineRealtimeASR(name, config, retry=self._policy(config))
         if config.api == "volcengine-asr":
             return VolcengineFlashASR(name, config, retry=self._policy(config))
         if config.api == "openai-chat-audio":
