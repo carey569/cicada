@@ -35,6 +35,17 @@ public enum MarkdownBlock: Sendable, Equatable {
     case paragraph(text: String)
 }
 
+/// Markdown 块级解析选项。
+public struct MarkdownParseOptions: Sendable, Equatable {
+    /// 把 OCR 转写里用 ` | ` 分隔单元格的连续行也识别成表格（这类文本没有标准 Markdown 表头分隔行）。
+    public var infersOCRTables: Bool
+
+    /// 创建。
+    public init(infersOCRTables: Bool = false) {
+        self.infersOCRTables = infersOCRTables
+    }
+}
+
 /// 对话文本解析工具：个人信息高亮、内联引用识别、Markdown 引用链接改写与块级拆分。
 public enum ChatTextParsing {
     /// 内联引用点击时用的自定义 URL scheme：`cicada-record://<recordId>`。
@@ -146,6 +157,22 @@ public enum ChatTextParsing {
         return parts
     }
 
+    /// 提取文本里出现的所有记录引用 ID（支持 `[#123]`、`[#123, #456]`、`【#123】` 等写法）。
+    ///
+    /// 用于把记录正文（例如每日小结）里的引用全部渲染成可点击链接，而不用事先知道哪些 ID 有效。
+    public static func citationIds(in text: String) -> Set<String> {
+        guard !text.isEmpty, let regex = try? NSRegularExpression(pattern: citationGroupPattern) else {
+            return []
+        }
+        let nsText = text as NSString
+        var ids: Set<String> = []
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        where match.numberOfRanges >= 2 {
+            ids.formUnion(parseIds(nsText.substring(with: match.range(at: 1))))
+        }
+        return ids
+    }
+
     /// 把单段行内 Markdown 里的已知引用（跳过行内代码 `` `...` `` 和已有 `[...](...)` 链接）改写成 `[#id](cicada-record://id)`。
     public static func inlineMarkdownWithCitationLinks(_ text: String, knownIds: Set<String>) -> String {
         guard !knownIds.isEmpty, !text.isEmpty else { return text }
@@ -199,7 +226,10 @@ public enum ChatTextParsing {
     // MARK: - Markdown 块级拆分
 
     /// 把 Markdown 文本拆成标题、代码块、表格、分隔线、列表、引用和段落，方便原生排版。
-    public static func parseMarkdownBlocks(_ markdown: String) -> [MarkdownBlock] {
+    public static func parseMarkdownBlocks(
+        _ markdown: String,
+        options: MarkdownParseOptions = MarkdownParseOptions()
+    ) -> [MarkdownBlock] {
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").split(
             separator: "\n",
             omittingEmptySubsequences: false
@@ -311,6 +341,16 @@ public enum ChatTextParsing {
                 }
                 blocks.append(.table(headers: headers, rows: rows))
                 idx = rowIndex
+                continue
+            }
+
+            // OCR 转写里的竖线表格没有表头分隔行，按连续竖线行还原（仅记录正文开启）。
+            if options.infersOCRTables,
+                let table = parseOCRLenientTable(lines: lines, from: idx)
+            {
+                flushParagraph()
+                blocks.append(.table(headers: table.headers, rows: table.rows))
+                idx = table.nextIndex
                 continue
             }
 
@@ -432,6 +472,94 @@ public enum ChatTextParsing {
             let cleaned = cell.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
             return cleaned.count >= 3 && cleaned.allSatisfy { $0 == "-" }
         }
+    }
+
+    /// OCR 文本里的竖线行（`字段 | 值 | 说明`）：保留开头的空单元格，去掉行尾竖线。没有竖线时返回 nil。
+    private static func parseOCRPipeCells(_ line: String) -> [String]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|") else { return nil }
+        var body = trimmed
+        if body.hasSuffix("|") { body.removeLast() }
+        let cells = body.split(separator: "|", omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        return cells.count >= 2 ? cells : nil
+    }
+
+    /// 形如 `【图片文字】` 的独立一行作为段落/表格边界。
+    private static func isBracketHeading(_ trimmed: String) -> Bool {
+        guard trimmed.count >= 3, trimmed.hasPrefix("【"), trimmed.hasSuffix("】") else { return false }
+        let inner = trimmed.dropFirst().dropLast()
+        return !inner.isEmpty && !inner.contains("【") && !inner.contains("】")
+    }
+
+    /// 把一段连续的 OCR 竖线行还原成表格：竖线行是新行，没有竖线的行接到上一行最后一列。
+    private static func parseOCRLenientTable(
+        lines: [String],
+        from start: Int
+    ) -> (headers: [String], rows: [[String]], nextIndex: Int)? {
+        guard let headers = parseOCRPipeCells(lines[start]) else { return nil }
+
+        // 表格的范围到空行或下一个 Markdown 块为止；范围里至少要有表头 + 一行。
+        var end = start + 1
+        while end < lines.count {
+            let line = lines[end]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty
+                || parseHeading(trimmed) != nil
+                || trimmed.hasPrefix("```")
+                || trimmed.hasPrefix("~~~")
+                || trimmed.hasPrefix("> ")
+                || trimmed == ">"
+                || isHorizontalRule(trimmed)
+                || parseBullet(line) != nil
+                || parseNumbered(line) != nil
+                || isBracketHeading(trimmed)
+            {
+                break
+            }
+            end += 1
+        }
+
+        let lastPipeIndex = stride(from: end - 1, through: start, by: -1).first {
+            parseOCRPipeCells(lines[$0]) != nil
+        }
+        guard let lastPipeIndex, lastPipeIndex > start else { return nil }
+
+        var headerCells = headers
+        var rows: [[String]] = []
+        for index in (start + 1)...lastPipeIndex {
+            let line = lines[index]
+            if let cells = parseOCRPipeCells(line) {
+                rows.append(cells)
+                continue
+            }
+            let continuation = line.trimmingCharacters(in: .whitespaces)
+            guard !continuation.isEmpty else { continue }
+            if var last = rows.popLast() {
+                appendOCRContinuation(continuation, to: &last)
+                rows.append(last)
+            } else {
+                appendOCRContinuation(continuation, to: &headerCells)
+            }
+        }
+
+        let columns = max(headerCells.count, rows.map(\.count).max() ?? 0)
+        if headerCells.count < columns {
+            headerCells += Array(repeating: "", count: columns - headerCells.count)
+        }
+        let normalizedRows = rows.map { row in
+            row.count < columns ? row + Array(repeating: "", count: columns - row.count) : row
+        }
+        return (headerCells, normalizedRows, lastPipeIndex + 1)
+    }
+
+    private static func appendOCRContinuation(_ text: String, to row: inout [String]) {
+        guard let last = row.last else {
+            row.append(text)
+            return
+        }
+        row[row.count - 1] = last.isEmpty ? text : last + " " + text
     }
 
     private static func indentLevel(of line: String) -> (level: Int, trimmed: String) {

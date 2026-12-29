@@ -28,6 +28,13 @@ struct ChatTextParsingTests {
         #expect(ChatTextParsing.recordId(from: URL(string: "cicada-record://12")!) == "12")
     }
 
+    @Test("记录正文里的引用 ID：支持半角、全角、多引用并去重")
+    func citationIds() {
+        let input = "围绕 [#470] 的进度，记下 [#469] 和 [#470, #468]；另外【#469】也算，普通数字 123 不算。"
+        #expect(ChatTextParsing.citationIds(in: input) == ["470", "469", "468"])
+        #expect(ChatTextParsing.citationIds(in: "没有引用").isEmpty)
+    }
+
     @Test("个人信息高亮：全部出现都标出，重叠时取先出现且更长的")
     func highlightSensitive() {
         let segments = ChatTextParsing.highlightSensitive(
@@ -87,6 +94,53 @@ struct ChatTextParsingTests {
                 .paragraph(text: "普通段落"),
             ]
         )
+    }
+
+    @Test("OCR 文本：没有表头分隔行的竖线表格、续行与分页标题")
+    func ocrTables() {
+        let md = """
+            【图片文字】
+            1. Key 绑定信息
+            字段 | 值 | 说明
+            key_id | key_2f | —
+            external_user_id | NULL（未绑定） | created_via = 'console', prov_key_id =
+            (external_ref) | | NULL，非 Provisioning 终端用户签发
+            计费 / 状态 | postpaid / active | RPM 6,000、TPM
+            | | 上限
+            owner; 其控制台用户续行
+
+            【画面描述】
+            一张深色背景的表格截图
+            """
+        let blocks = ChatTextParsing.parseMarkdownBlocks(
+            md,
+            options: MarkdownParseOptions(infersOCRTables: true)
+        )
+        #expect(
+            blocks == [
+                .paragraph(text: "【图片文字】"),
+                .numbered(level: 0, prefix: "1.", text: "Key 绑定信息"),
+                .table(
+                    headers: ["字段", "值", "说明"],
+                    rows: [
+                        ["key_id", "key_2f", "—"],
+                        ["external_user_id", "NULL（未绑定）", "created_via = 'console', prov_key_id ="],
+                        ["(external_ref)", "", "NULL，非 Provisioning 终端用户签发"],
+                        ["计费 / 状态", "postpaid / active", "RPM 6,000、TPM"],
+                        ["", "", "上限"],
+                    ]
+                ),
+                .paragraph(text: "owner; 其控制台用户续行"),
+                .paragraph(text: "【画面描述】\n一张深色背景的表格截图"),
+            ]
+        )
+        // 不开 OCR 表格识别时保持普通段落，避免聊天里的竖线文本被误判。
+        #expect(
+            ChatTextParsing.parseMarkdownBlocks("字段 | 值\nkey_id | 123").isEmpty == false
+        )
+        if case .table = ChatTextParsing.parseMarkdownBlocks("字段 | 值\nkey_id | 123").last {
+            Issue.record("默认解析不应把没有分隔行的竖线文本当成表格")
+        }
     }
 }
 

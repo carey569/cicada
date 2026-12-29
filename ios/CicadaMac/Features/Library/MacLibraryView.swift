@@ -361,15 +361,23 @@ struct MacLibraryView: View {
 
                     // 正文 / 语音转写 / 原文
                     let bodyText = detail.content.text.isEmpty ? record.rawText : detail.content.text
+                    let usesOCRText =
+                        record.kind == .image || detail.extras.pages.contains(where: \.isOCR)
                     if !bodyText.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(record.kind == .audio ? "转写正文" : "内容正文")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
-                            Text(bodyText)
-                                .font(.body)
-                                .lineSpacing(5)
-                                .textSelection(.enabled)
+                            // 所有记录的正文统一按 Markdown 渲染；记录引用可点击跳转，
+                            // OCR 转写的竖线表格在图片/扫描件里按表格展示。
+                            MacMarkdownView(
+                                markdown: bodyText,
+                                knownCitationIds: ChatTextParsing.citationIds(in: bodyText),
+                                onTapCitation: { recordId in
+                                    env.openRecord(id: recordId)
+                                },
+                                infersOCRTables: usesOCRText
+                            )
                             if detail.content.hasMore {
                                 Button {
                                     Task { await model.loadMoreContent() }
@@ -400,6 +408,8 @@ struct MacLibraryView: View {
                     }
                 }
                 .padding(24)
+                .frame(maxWidth: 860, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
             .sheet(isPresented: $isEditing) {
                 VStack(alignment: .leading, spacing: 14) {
